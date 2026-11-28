@@ -225,12 +225,12 @@
 	const dayTitle = (d: Date) => d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 	const boardName = (id: string) => data?.boards.find((b) => b.id === id)?.name ?? '';
 
-	// altura do fundo liso: até o fim do calendário (muda com mês/semana, filtros e largura da tela)
-	let calEl = $state<HTMLDivElement>();
+	// altura do fundo liso: até a nota do fim (muda com mês/semana, filtros, tarefas e largura da tela)
+	let footEl = $state<HTMLParagraphElement>();
 	let veu = $state(0);
 	onMount(() => {
 		const measure = () => {
-			if (calEl) veu = Math.round(calEl.getBoundingClientRect().bottom + scrollY);
+			if (footEl) veu = Math.round(footEl.getBoundingClientRect().top + scrollY);
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(document.body);
@@ -240,7 +240,7 @@
 </script>
 
 <PageBg kind="tunel" />
-<!-- fundo liso de ponta a ponta, do menu até o fim do calendário; depois se desfaz e o túnel aparece por baixo -->
+<!-- fundo liso de ponta a ponta, do menu até a nota do fim da página; ali se desfaz e o túnel aparece por baixo -->
 <div class="veu" style:--veu="{veu}px" aria-hidden="true"></div>
 
 <section class="grid head">
@@ -363,7 +363,7 @@
 	</ul>
 {/snippet}
 
-<div class="cal" class:busy={loading && !data} bind:this={calEl}>
+<div class="cal" class:busy={loading && !data}>
 	<div class="wdays">
 		{#each WEEKDAYS as w (w)}<span class="meta">{w}</span>{/each}
 	</div>
@@ -427,7 +427,7 @@
 	</section>
 {/if}
 
-<p class="meta foot">
+<p class="meta foot" bind:this={footEl}>
 	As tarefas com data vão sozinhas para o calendário “πύλη” do iPhone, com aviso 1 h antes do prazo. Toque duas vezes num dia para criar um evento.
 </p>
 
