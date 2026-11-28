@@ -32,19 +32,23 @@ const out3 = (x: number) => 1 - Math.pow(1 - x, 3);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export function riffleOrder(n: number) {
+  // como no embaralhar de verdade: as cartas de baixo de cada monte soltam primeiro e os dois montes
+  // acabam juntos; as duas últimas são as de cima, uma de cada monte
   const half = Math.ceil(n / 2);
-  // como no embaralhar de verdade: as cartas de baixo de cada monte soltam primeiro; a de cima por último
-  const L = Array.from({ length: half }, (_, i) => i);
-  const R = Array.from({ length: n - half }, (_, i) => half + i);
-  const out: number[] = [];
-  let fromL = Math.random() < 0.5;
-  while (L.length || R.length) {
-    const run = 1 + Math.floor(Math.random() * 2.2);
-    const src = (fromL && L.length) || !R.length ? L : R;
-    for (let k = 0; k < run && src.length; k++) out.push(src.shift()!);
-    fromL = !fromL;
-  }
-  return out;
+  const t: [number, number][] = [];
+  const add = (from: number, size: number) => {
+    for (let k = 0; k < size; k++) {
+      // tempo de queda espalhado por igual, com um pouco de acaso (às vezes saem 2 seguidas do mesmo monte)
+      const at =
+        k === size - 1
+          ? 1 + Math.random() * 0.01
+          : (k + 0.5 + (Math.random() - 0.5) * 0.9) / size;
+      t.push([at, from + k]);
+    }
+  };
+  add(0, half);
+  add(half, n - half);
+  return t.sort((a, b) => a[0] - b[0]).map(([, i]) => i);
 }
 
 // verso: vermelho com o símbolo preto no centro, de plástico brilhante.
@@ -549,7 +553,9 @@ export async function playShuffle(
   for (const b of bmps) if (b) ctx.drawImage(b, 0, 0, 2, 2);
   for (const bk of backs) ctx.drawImage(bk, 0, 0, 2, 2);
   ctx.clearRect(0, 0, W, H);
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  await new Promise((r) =>
+    requestAnimationFrame(() => requestAnimationFrame(r)),
+  );
   canvas.style.opacity = "1";
   frameAt(0);
   covered();

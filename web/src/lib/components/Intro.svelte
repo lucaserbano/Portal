@@ -1,8 +1,9 @@
 <script lang="ts">
-	// Abertura: o símbolo aparece e a porta sobe (passa da altura e volta). A câmera se aproxima acelerando
+	// Abertura: o símbolo aparece e a porta se abre em três formas (estreita e alta, larga e baixa, a média de sempre),
+	// passando de uma para outra com aceleração e desaceleração. A câmera se aproxima acelerando
 	// e, enquanto se aproxima, a lente abre (distância focal menor, as bordas se curvam). Atravessamos a porta
 	// e seguimos por um túnel de portas (só o contorno) que desce e sobe uma vez; na última, a página aparece.
-	// Canvas puro, cerca de 2,9 s. Toque/clique pula. Com "reduzir movimento", só um esmaecer rápido.
+	// Canvas puro, cerca de 3,3 s. Toque/clique pula. Com "reduzir movimento", só um esmaecer rápido.
 	import { onMount } from 'svelte';
 	import { theme } from '#lib/theme.svelte.ts';
 
@@ -33,7 +34,17 @@
 	const DC = { x: 50, y: 75 };
 
 	// ---------- tempos ----------
-	const T_SWING = 1.05; // a porta sobe
+	// a porta: fechada → estreita e alta → larga e baixa → média (a do símbolo). Medidas em unidades de 0 a 100
+	// nas formas estreita e larga, os cantos de cima da porta tangenciam os lados do triângulo
+	// (largura do triângulo na altura y: (y − 4) ÷ 90 × 92)
+	const tangentW = (h: number) => ((94 - h - 4) / 90) * 92;
+	const DOOR_KEYS = [
+		{ t: 0.12, w: 0, h: 0 },
+		{ t: 0.52, w: tangentW(76), h: 76 },
+		{ t: 0.98, w: tangentW(21), h: 21 },
+		{ t: 1.4, w: DOOR.w, h: DOOR.h }
+	];
+	const T_SWING = 1.4; // a porta terminou de abrir; depois vem a câmera
 	const T_MOVE = 1.8; // aproximação + túnel
 	const FOCAL_END = 0.42; // lente mais aberta (distância focal relativa)
 
@@ -48,16 +59,23 @@
 		x = Math.max(0, Math.min(1, x));
 		return x * x * (3 - 2 * x);
 	};
-	const easeIn = (x: number) => x * x * x;
-	const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
 	const inOutCubic = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
 
-	// porta do símbolo: sobe acelerando, passa ~24% da altura e volta desacelerando
-	function doorScale(t: number) {
-		if (t <= 0) return 0;
-		const p = Math.min(1, t / T_SWING);
-		const k = 0.56;
-		return p < k ? 1.24 * easeIn(p / k) : 1.24 - 0.24 * easeOut((p - k) / (1 - k));
+	// porta do símbolo no tempo t: entre duas formas, ease in-out (sem balanço)
+	function doorAt(t: number) {
+		const K = DOOR_KEYS;
+		if (t <= K[0].t) return { w: 0, h: 0 };
+		for (let i = 1; i < K.length; i++) {
+			if (t <= K[i].t) {
+				const e = inOutCubic((t - K[i - 1].t) / (K[i].t - K[i - 1].t));
+				let w = K[i - 1].w + (K[i].w - K[i - 1].w) * e;
+				const h = K[i - 1].h + (K[i].h - K[i - 1].h) * e;
+				// nunca mais larga que o triângulo na altura do topo da porta
+				w = Math.min(w, tangentW(h));
+				return { w: Math.max(0, w), h };
+			}
+		}
+		return { w: DOOR.w, h: DOOR.h };
 	}
 	// câmera: um movimento só; a lente abre enquanto ela se aproxima do símbolo
 	function camera(t: number) {
@@ -142,14 +160,17 @@
 			const logoOn = z0 > 0.012;
 			const u0 = (base * focal) / Math.max(z0, 0.012);
 			const cy0 = CY + restOffset * (1 - toCenter) - camY * u0;
-			const k = doorScale(t);
-			const top = 94 - DOOR.h * k;
+			const dr = doorAt(t);
+			const k = dr.w > 0.2 && dr.h > 0.2 ? 1 : 0;
+			const top = 94 - dr.h;
+			const dx0 = 50 - dr.w / 2;
+			const dx1 = 50 + dr.w / 2;
 			const Y0 = (v: number) => cy0 + (v - DC.y) * u0;
 
 			// até atravessarmos o símbolo, o túnel só aparece pela porta dele
 			if (logoOn) {
 				ctx.save();
-				poly([[X(DOOR.x, u0), Y0(top)], [X(DOOR.x + DOOR.w, u0), Y0(top)], [X(DOOR.x + DOOR.w, u0), Y0(94)], [X(DOOR.x, u0), Y0(94)]], 6);
+				poly([[X(dx0, u0), Y0(top)], [X(dx1, u0), Y0(top)], [X(dx1, u0), Y0(94)], [X(dx0, u0), Y0(94)]], 6);
 				ctx.clip();
 			}
 			// túnel, do fundo para a frente
@@ -175,7 +196,7 @@
 				ctx.restore();
 				const pts: [number, number][] =
 					k > 0.001
-						? [[X(4, u0), Y0(94)], [X(41, u0), Y0(94)], [X(41, u0), Y0(top)], [X(59, u0), Y0(top)], [X(59, u0), Y0(94)], [X(96, u0), Y0(94)], [X(50, u0), Y0(4)]]
+						? [[X(4, u0), Y0(94)], [X(dx0, u0), Y0(94)], [X(dx0, u0), Y0(top)], [X(dx1, u0), Y0(top)], [X(dx1, u0), Y0(94)], [X(96, u0), Y0(94)], [X(50, u0), Y0(4)]]
 						: [[X(4, u0), Y0(94)], [X(96, u0), Y0(94)], [X(50, u0), Y0(4)]];
 				ctx.globalAlpha = Math.min(1, t / 0.18);
 				poly(pts, 18);
