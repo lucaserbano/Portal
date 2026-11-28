@@ -149,7 +149,8 @@
 		);
 	}
 	:global([data-theme='dark']) .luz {
-		background: radial-gradient(circle at 50% 50%, #ff0006 0 6%, #c22000 18%, #9e1500 30%, #3a0800 46%, #000 64%);
+		/* a mesma ordem do dia (inferno no centro, o vermelho num anel por fora); por fora do anel escurece até o preto */
+		background: radial-gradient(circle at 50% 50%, #9e1500 0 7%, #c22000 15%, #ff0006 29%, #5a0c00 46%, #160200 60%, #000 72%);
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.luz {
