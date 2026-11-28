@@ -64,9 +64,6 @@
 	<p class="meta">carregando…</p>
 {/if}
 
-<!-- espaço no fim da página para o letreiro do fundo aparecer inteiro -->
-<div class="respiro" aria-hidden="true"></div>
-
 <style>
 	.head {
 		align-items: end;
@@ -151,8 +148,5 @@
 		.title-xl {
 			font-size: clamp(40px, 12vw, 64px);
 		}
-	}
-	.respiro {
-		height: min(45vw, 560px);
 	}
 </style>
