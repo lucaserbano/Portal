@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { autosize } from '#lib/autosize.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -271,16 +272,23 @@
 	<p class="err">{error}</p>
 {:else if form}
 	<section class="head">
-		<input
-			class="title-lg name"
+		<textarea
+			class="title-xl name"
+			rows="1"
+			use:autosize
 			value={form.title}
 			aria-label="Nome do formulário"
 			onchange={(e) => {
-				form!.title = e.currentTarget.value.trim() || form!.title;
+				form!.title = e.currentTarget.value.replace(/\s+/g, ' ').trim() || form!.title;
 				patch({ title: form!.title });
 			}}
-			onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-		/>
+			onkeydown={(e) => {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					e.currentTarget.blur();
+				}
+			}}
+		></textarea>
 		<div class="linkrow">
 			<button
 				class="status"
@@ -536,10 +544,12 @@
 		padding-bottom: 14px;
 		border-bottom: var(--rule);
 	}
+	/* mesmo tamanho e peso dos títulos das páginas (title-xl); altura de linha 1 para o campo não cortar a letra */
 	.name {
-		font-size: var(--t-xl);
 		line-height: 1;
-		letter-spacing: -0.03em;
+		display: block;
+		resize: none;
+		overflow: hidden;
 		border: 0;
 		outline: none;
 		background: none;
@@ -885,7 +895,7 @@
 	}
 	@media (max-width: 720px) {
 		.name {
-			font-size: clamp(34px, 10vw, 56px);
+			font-size: clamp(40px, 12vw, 64px);
 		}
 		.resp dl,
 		.settings {

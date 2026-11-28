@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { autosize } from '#lib/autosize.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -291,13 +292,23 @@
 	<p class="err">{error}</p>
 {:else if client}
 	<section class="head">
-		<input
-			class="name"
+		<textarea
+			class="title-xl name"
+			rows="1"
+			use:autosize
 			value={client.name}
 			aria-label="Nome do cliente"
-			onchange={(e) => e.currentTarget.value.trim() && saveClient({ name: e.currentTarget.value.trim() })}
-			onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-		/>
+			onchange={(e) => {
+				const v = e.currentTarget.value.replace(/\s+/g, ' ').trim();
+				if (v) saveClient({ name: v });
+			}}
+			onkeydown={(e) => {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					e.currentTarget.blur();
+				}
+			}}
+		></textarea>
 		<p class="meta">{client.handle || 'sem @'}{client.niche ? `, ${client.niche}` : ''}</p>
 	</section>
 
@@ -529,10 +540,12 @@
 		padding-bottom: 14px;
 		border-bottom: var(--rule);
 	}
+	/* mesmo tamanho e peso dos títulos das páginas (title-xl); altura de linha 1 para o campo não cortar a letra */
 	.name {
-		font-size: var(--t-xl);
 		line-height: 1;
-		letter-spacing: -0.03em;
+		display: block;
+		resize: none;
+		overflow: hidden;
 		border: 0;
 		outline: none;
 		background: none;
@@ -935,7 +948,7 @@
 	}
 	@media (max-width: 720px) {
 		.name {
-			font-size: clamp(34px, 10vw, 56px);
+			font-size: clamp(40px, 12vw, 64px);
 		}
 		.profile {
 			grid-template-columns: 1fr;

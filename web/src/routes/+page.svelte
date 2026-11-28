@@ -28,7 +28,7 @@
 <PageBg kind="comprimidos" />
 
 <section class="grid head">
-	<h1 class="title-lg">Quadros</h1>
+	<h1 class="title-xl">Quadros</h1>
 	<p class="meta date">{today}</p>
 </section>
 
@@ -153,6 +153,11 @@
 		.date {
 			grid-column: 1 / -1;
 			justify-self: start;
+		}
+	}
+	@media (max-width: 600px) {
+		.title-xl {
+			font-size: clamp(40px, 12vw, 64px);
 		}
 	}
 </style>

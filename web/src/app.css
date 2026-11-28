@@ -234,9 +234,9 @@ input:-webkit-autofill:focus {
 
 /* iPhone: campos com letra < 16px fazem o Safari dar zoom ao tocar. */
 @media (pointer: coarse) {
-	input:not([type='checkbox']):not(.title):not(.title-lg):not(.big),
+	input:not([type='checkbox']):not(.title):not(.title-lg):not(.title-xl):not(.big),
 	select,
-	textarea:not(.title) {
+	textarea:not(.title):not(.title-xl) {
 		font-size: 16px !important;
 	}
 	button {
