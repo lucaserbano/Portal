@@ -230,7 +230,7 @@
 	let veu = $state(0);
 	onMount(() => {
 		const measure = () => {
-			if (footEl) veu = Math.round(footEl.getBoundingClientRect().top + scrollY);
+			if (footEl) veu = Math.round(footEl.getBoundingClientRect().bottom + scrollY);
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(document.body);
@@ -240,7 +240,7 @@
 </script>
 
 <PageBg kind="tunel" />
-<!-- fundo liso de ponta a ponta, do menu até a nota do fim da página; ali se desfaz e o túnel aparece por baixo -->
+<!-- fundo liso de ponta a ponta, do menu até logo abaixo da nota do fim; depois se desfaz devagar e o túnel aparece por baixo -->
 <div class="veu" style:--veu="{veu}px" aria-hidden="true"></div>
 
 <section class="grid head">
@@ -430,6 +430,7 @@
 <p class="meta foot" bind:this={footEl}>
 	As tarefas com data vão sozinhas para o calendário “πύλη” do iPhone, com aviso 1 h antes do prazo. Toque duas vezes num dia para criar um evento.
 </p>
+<div class="fim" aria-hidden="true"></div>
 
 {#if openTask}
 	<TaskPanel id={openTask} onclose={() => (openTask = null)} onchange={reload} />
@@ -851,16 +852,25 @@
 		left: 0;
 		right: 0;
 		z-index: -1;
-		height: calc(var(--veu) + 160px);
-		background: linear-gradient(180deg, var(--white) calc(100% - 160px), transparent);
+		/* liso até um pouco abaixo da nota; depois some devagar, numa curva suave (fica claro por bastante tempo) */
+		--fade: 440px;
+		height: calc(var(--veu) + 60px + var(--fade));
+		background: linear-gradient(
+			180deg,
+			var(--white) calc(100% - var(--fade)),
+			color-mix(in srgb, var(--white) 96%, transparent) calc(100% - var(--fade) * 0.85),
+			color-mix(in srgb, var(--white) 86%, transparent) calc(100% - var(--fade) * 0.7),
+			color-mix(in srgb, var(--white) 68%, transparent) calc(100% - var(--fade) * 0.55),
+			color-mix(in srgb, var(--white) 45%, transparent) calc(100% - var(--fade) * 0.4),
+			color-mix(in srgb, var(--white) 24%, transparent) calc(100% - var(--fade) * 0.25),
+			color-mix(in srgb, var(--white) 8%, transparent) calc(100% - var(--fade) * 0.1),
+			transparent
+		);
 		pointer-events: none;
 	}
-	.foot {
-		background: var(--white);
-	}
-	.foot {
-		padding: 10px;
-		width: fit-content;
+	/* espaço depois da nota para o túnel aparecer inteiro no fim da página */
+	.fim {
+		height: 70vh;
 	}
 	/* nas colunas da semana e no dia escolhido, só o título e a lista têm fundo; abaixo deles aparece o túnel */
 	.wday {
