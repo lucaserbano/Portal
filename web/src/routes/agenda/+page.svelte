@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+	import PageBg from '#lib/components/PageBg.svelte';
 	import { api } from '#lib/api.ts';
 	import { PRIORITY_LABEL, cardVars, labelVars, isLate, type Priority } from '#lib/model.ts';
 	import TaskPanel from '#lib/components/TaskPanel.svelte';
@@ -223,6 +224,8 @@
 	const dayTitle = (d: Date) => d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 	const boardName = (id: string) => data?.boards.find((b) => b.id === id)?.name ?? '';
 </script>
+
+<PageBg kind="tunel" />
 
 <section class="grid head">
 	<h1 class="title-lg when">{heading}</h1>
@@ -824,5 +827,61 @@
 		.fgroup .label {
 			width: 100%;
 		}
+	}
+	/* ---------- fundo: o túnel aparece só onde não há texto ---------- */
+	:global(body:has(.bg.tunel) header.top) {
+		background: var(--white);
+	}
+	.head,
+	.warn,
+	.filters,
+	.cal,
+	.foot {
+		background: var(--white);
+	}
+	.head {
+		margin-bottom: 0;
+		padding-bottom: 26px;
+	}
+	.foot {
+		padding: 10px;
+		width: fit-content;
+	}
+	/* nas colunas da semana e no dia escolhido, só o título e a lista têm fundo; abaixo deles aparece o túnel */
+	.wday {
+		padding-bottom: 0;
+	}
+	.wday .dname,
+	.wday :global(.items) {
+		background: var(--white);
+		margin-inline: -10px;
+		padding-inline: 10px;
+	}
+	.daydetail .dname,
+	.daydetail :global(.items) {
+		background: var(--white);
+		padding-inline: 10px;
+	}
+	@media (max-width: 900px) {
+		.wday {
+			padding-bottom: 14px;
+		}
+		.wday .dname,
+		.wday :global(.items) {
+			margin-inline: 0;
+		}
+	}
+	.wday .dname,
+	.daydetail .dname {
+		margin-bottom: 0;
+		padding-top: 6px;
+	}
+	.wday :global(.items),
+	.daydetail :global(.items) {
+		padding-top: 6px;
+	}
+	.weeklist {
+		margin-top: 0;
+		padding-top: 22px;
 	}
 </style>

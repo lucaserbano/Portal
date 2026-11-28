@@ -2,12 +2,13 @@
 	// Fundo de tela inteira de algumas páginas, fixo atrás de tudo. Cada um tem versão dia e noite
 	// (troca só pelo CSS, com o tema). Os blocos das páginas ficam com fundo liso por cima.
 	//   comprimidos: o túnel de cor visto através de comprimidos de vidro, a luz andando devagar
-	//   menta:       menta → creme (dia), preto → menta (noite)
+	//   menta:       creme → menta (dia), preto → menta (noite): a menta sempre embaixo
 	//   noite:       branco → creme → vermelho (dia), preto → inferno → brasa → vermelho (noite)
 	//   letreiro:    πύλη em comprimidos, aceso em vermelho
+	//   tunel:       túnel de cor, inferno no centro abrindo até o creme (dia) ou vermelho no centro até o preto (noite)
 	import { onMount } from 'svelte';
 
-	let { kind }: { kind: 'comprimidos' | 'menta' | 'noite' | 'letreiro' } = $props();
+	let { kind }: { kind: 'comprimidos' | 'menta' | 'noite' | 'letreiro' | 'tunel' } = $props();
 
 	// ---------- letreiro: a mesma grade do manual (cada letra com 5 de largura e 10 de altura) ----------
 	const G: Record<string, string[]> = {
@@ -31,8 +32,10 @@
 		const p = W / cols;
 		rows = Math.ceil(H / p) + 1;
 		const x0 = Math.floor((cols - WORD_COLS) / 2);
-		// a palavra fica no meio da tela (12 linhas: acento em cima, descendente embaixo)
-		const y0 = Math.max(0, Math.round((H / p - 12) / 2));
+		// no computador a palavra fica no meio da tela; no celular, no pé, com 2 comprimidos de margem
+		// (a página de clientes tem um respiro no fim, no celular, para ela aparecer inteira)
+		const visible = Math.floor(H / p);
+		const y0 = W <= 600 ? Math.max(0, Math.floor(H / p - 11.5)) : Math.max(0, Math.round((visible - 10) / 2));
 		const s = new Set<number>();
 		WORD.forEach((ch, i) =>
 			G[ch].forEach((row, y) =>
@@ -90,6 +93,8 @@
 	{:else if kind === 'menta' || kind === 'noite'}
 		<div class="segue"><div class="grad"></div></div>
 		<div class="grao"></div>
+	{:else if kind === 'tunel'}
+		<div class="segue"><div class="grad"></div></div>
 	{:else if kind === 'letreiro' && cols}
 		<div class="letreiro" style:--lc={cols}>
 			{#each { length: cols * rows } as _, i (i)}<span class:on={lit.has(i)}></span>{/each}
@@ -123,7 +128,7 @@
 	.grao {
 		position: absolute;
 		inset: 0;
-		opacity: 0.42;
+		opacity: 0.75;
 		mix-blend-mode: overlay;
 		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 		background-size: 180px 180px;
@@ -192,7 +197,7 @@
 
 	/* ---------- degradês ---------- */
 	.menta .grad {
-		background: linear-gradient(in oklab 180deg, #02d7a4, #fff9cc);
+		background: linear-gradient(in oklab 180deg, #fff9cc, #02d7a4);
 	}
 	:global([data-theme='dark']) .menta .grad {
 		background: linear-gradient(in oklab 180deg, #000 0%, #000 12%, #02d7a4 100%);
@@ -202,6 +207,13 @@
 	}
 	:global([data-theme='dark']) .noite .grad {
 		background: linear-gradient(180deg, #000 0%, #9e1500 55%, #c22000 80%, #ff0006 100%);
+	}
+
+	.tunel .grad {
+		background: radial-gradient(ellipse at 50% 50%, #9e1500 0 12%, #c22000 26%, #ff0006 44%, #fff9cc 92%);
+	}
+	:global([data-theme='dark']) .tunel .grad {
+		background: radial-gradient(ellipse at 50% 50%, #ff0006 0 8%, #c22000 24%, #9e1500 40%, #3a0800 62%, #000 88%);
 	}
 
 	/* ---------- letreiro ---------- */

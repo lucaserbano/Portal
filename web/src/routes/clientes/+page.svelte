@@ -64,6 +64,9 @@
 	<p class="meta">carregando…</p>
 {/if}
 
+<!-- no celular o letreiro do fundo fica no pé da tela: espaço no fim para ele aparecer inteiro -->
+<div class="respiro" aria-hidden="true"></div>
+
 <style>
 	.head {
 		align-items: end;
@@ -147,6 +150,15 @@
 		}
 		.title-xl {
 			font-size: clamp(40px, 12vw, 64px);
+		}
+	}
+	.respiro {
+		display: none;
+	}
+	@media (max-width: 600px) {
+		.respiro {
+			display: block;
+			height: 46vw;
 		}
 	}
 </style>
