@@ -231,6 +231,17 @@
 	a.out {
 		text-decoration: none;
 	}
+	/* no computador: logo, itens logo em seguida, e o resto no canto direito */
+	@media (min-width: 721px) {
+		.bar {
+			display: flex;
+			align-items: baseline;
+			gap: 0 48px;
+		}
+		.right {
+			margin-left: auto;
+		}
+	}
 	@media (max-width: 720px) {
 		.brand {
 			grid-column: 1 / span 6;

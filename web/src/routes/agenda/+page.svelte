@@ -5,6 +5,7 @@
 
 <script lang="ts">
 	import PageBg from '#lib/components/PageBg.svelte';
+	import { onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
 	import { PRIORITY_LABEL, cardVars, labelVars, isLate, type Priority } from '#lib/model.ts';
 	import TaskPanel from '#lib/components/TaskPanel.svelte';
@@ -223,9 +224,24 @@
 	const todayD = dayStart(new Date());
 	const dayTitle = (d: Date) => d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 	const boardName = (id: string) => data?.boards.find((b) => b.id === id)?.name ?? '';
+
+	// altura do fundo liso: até o fim do calendário (muda com mês/semana, filtros e largura da tela)
+	let calEl = $state<HTMLDivElement>();
+	let veu = $state(0);
+	onMount(() => {
+		const measure = () => {
+			if (calEl) veu = Math.round(calEl.getBoundingClientRect().bottom + scrollY);
+		};
+		const ro = new ResizeObserver(measure);
+		ro.observe(document.body);
+		measure();
+		return () => ro.disconnect();
+	});
 </script>
 
 <PageBg kind="tunel" />
+<!-- fundo liso de ponta a ponta, do menu até o fim do calendário; depois se desfaz e o túnel aparece por baixo -->
+<div class="veu" style:--veu="{veu}px" aria-hidden="true"></div>
 
 <section class="grid head">
 	<h1 class="title-lg when">{heading}</h1>
@@ -347,7 +363,7 @@
 	</ul>
 {/snippet}
 
-<div class="cal" class:busy={loading && !data}>
+<div class="cal" class:busy={loading && !data} bind:this={calEl}>
 	<div class="wdays">
 		{#each WEEKDAYS as w (w)}<span class="meta">{w}</span>{/each}
 	</div>
@@ -829,19 +845,18 @@
 		}
 	}
 	/* ---------- fundo: o túnel aparece só onde não há texto ---------- */
-	:global(body:has(.bg.tunel) header.top) {
-		background: var(--white);
+	.veu {
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		z-index: -1;
+		height: calc(var(--veu) + 160px);
+		background: linear-gradient(180deg, var(--white) calc(100% - 160px), transparent);
+		pointer-events: none;
 	}
-	.head,
-	.warn,
-	.filters,
-	.cal,
 	.foot {
 		background: var(--white);
-	}
-	.head {
-		margin-bottom: 0;
-		padding-bottom: 26px;
 	}
 	.foot {
 		padding: 10px;
