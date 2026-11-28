@@ -102,6 +102,12 @@
 	{/if}
 </div>
 
+
+{#if kind !== 'tunel'}
+	<!-- véu liso sob o menu (depois do fundo, para ficar por cima dele): melhora a legibilidade; rola junto com a página -->
+	<div class="topo" aria-hidden="true"></div>
+{/if}
+
 <style>
 	.bg {
 		position: fixed;
@@ -112,6 +118,28 @@
 		background: var(--white);
 		--mx: 0;
 		--my: 0;
+	}
+	.topo {
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		height: 240px;
+		z-index: -1;
+		pointer-events: none;
+		background: linear-gradient(
+			180deg,
+			color-mix(in srgb, var(--white) 82%, transparent) 0,
+			color-mix(in srgb, var(--white) 70%, transparent) 30%,
+			color-mix(in srgb, var(--white) 40%, transparent) 60%,
+			color-mix(in srgb, var(--white) 14%, transparent) 82%,
+			transparent
+		);
+	}
+	@media (max-width: 720px) {
+		.topo {
+			height: 300px;
+		}
 	}
 	/* camada que acompanha o mouse (desliza devagar até a posição) */
 	.segue {

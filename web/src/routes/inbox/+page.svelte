@@ -71,7 +71,7 @@
 <PageBg kind="menta" />
 
 <section class="grid head">
-	<h1 class="title-lg">Inbox</h1>
+	<h1 class="title-xl">Inbox</h1>
 	<p class="meta right">{tasks.length} sem destino</p>
 </section>
 
@@ -245,5 +245,10 @@
 	}
 	.head .meta {
 		color: var(--black); /* sobre o degradê o cinza some */
+	}
+	@media (max-width: 600px) {
+		.title-xl {
+			font-size: clamp(40px, 12vw, 64px);
+		}
 	}
 </style>

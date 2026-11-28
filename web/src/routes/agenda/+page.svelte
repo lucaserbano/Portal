@@ -244,7 +244,7 @@
 <div class="veu" style:--veu="{veu}px" aria-hidden="true"></div>
 
 <section class="grid head">
-	<h1 class="title-lg when">{heading}</h1>
+	<h1 class="title-xl when">{heading}</h1>
 	<div class="ctrl meta">
 		<span class="nav">
 			<button class="arrow" onclick={() => move(-1)} aria-label="Anterior">←</button>
@@ -448,9 +448,6 @@
 	}
 	.when {
 		grid-column: 1 / span 6;
-		font-size: var(--t-xl);
-		line-height: 0.95;
-		letter-spacing: -0.03em;
 	}
 	.ctrl {
 		grid-column: 7 / -1;
@@ -808,7 +805,7 @@
 	}
 	@media (max-width: 600px) {
 		.when {
-			font-size: clamp(34px, 11vw, 56px);
+			font-size: clamp(40px, 12vw, 64px);
 		}
 		.week {
 			--h0: 24px;

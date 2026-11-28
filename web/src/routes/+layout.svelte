@@ -266,15 +266,25 @@
 	a.out {
 		text-decoration: none;
 	}
-	/* no computador: logo, itens logo em seguida, e o resto no canto direito */
+	/* no computador: itens à esquerda, logo no centro, e o resto no canto direito */
 	@media (min-width: 721px) {
 		.bar {
-			display: flex;
-			align-items: baseline;
-			gap: 0 48px;
+			grid-template-columns: 1fr auto 1fr;
+			align-items: center;
+			gap: 0 40px;
+		}
+		nav {
+			grid-column: 1;
+			grid-row: 1;
+		}
+		.brand {
+			grid-column: 2;
+			grid-row: 1;
+			justify-self: center;
 		}
 		.right {
-			margin-left: auto;
+			grid-column: 3;
+			grid-row: 1;
 		}
 	}
 	@media (max-width: 720px) {
