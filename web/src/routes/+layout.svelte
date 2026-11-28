@@ -47,11 +47,38 @@
 	});
 
 	// lista de quadros do menu "quadros"
+	// a lista é carregada antes (ao entrar) e atualizada em segundo plano: o menu abre inteiro de uma vez
 	let boardsOpen = $state(false);
-	let boardList = $state<{ id: string; name: string }[]>([]);
-	async function toggleBoards() {
-		boardsOpen = !boardsOpen;
-		if (boardsOpen) boardList = (await api<{ boards: { id: string; name: string }[] }>('/boards')).boards;
+	let boardList = $state<{ id: string; name: string }[] | null>(null);
+	async function loadBoards() {
+		try {
+			boardList = (await api<{ boards: { id: string; name: string }[] }>('/boards')).boards;
+		} catch {
+			/* fica com a lista anterior */
+		}
+	}
+	$effect(() => {
+		if (auth.token && !isLogin && !isPublic) loadBoards();
+	});
+	function openBoards() {
+		boardsOpen = true;
+		loadBoards();
+	}
+	function toggleBoards() {
+		if (boardsOpen) boardsOpen = false;
+		else openBoards();
+	}
+	// no computador, passar o mouse abre; ao sair, fecha depois de um instante (dá tempo de chegar ao submenu)
+	let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+	function hoverIn(e: PointerEvent) {
+		if (e.pointerType !== 'mouse') return;
+		clearTimeout(hoverTimer);
+		if (!boardsOpen) openBoards();
+	}
+	function hoverOut(e: PointerEvent) {
+		if (e.pointerType !== 'mouse') return;
+		clearTimeout(hoverTimer);
+		hoverTimer = setTimeout(() => (boardsOpen = false), 220);
 	}
 	function closeMenus(e: MouseEvent) {
 		if (boardsOpen && !(e.target as HTMLElement).closest('.qwrap')) boardsOpen = false;
@@ -85,16 +112,15 @@
 				{#each nav as item (item.href)}
 					{#if item.href === '/'}
 						<!-- "quadros" abre a lista para ir direto a um quadro -->
-						<span class="qwrap">
+						<span class="qwrap" role="presentation" onpointerenter={hoverIn} onpointerleave={hoverOut}>
 							<button class="qbtn" class:on={active('/')} aria-expanded={boardsOpen} aria-haspopup="menu" onclick={toggleBoards}
-								>quadros <span class="caret">{boardsOpen ? '▴' : '▾'}</span></button
+								><span class="caret">{boardsOpen ? '▴' : '▾'}</span> quadros</button
 							>
-							{#if boardsOpen}
+							{#if boardsOpen && boardList}
 								<div class="qmenu" role="menu">
 									{#each boardList as b (b.id)}
 										<a role="menuitem" href={resolve('/b/[id]', { id: b.id })} class:cur={page.params.id === b.id} onclick={() => (boardsOpen = false)}>{b.name}</a>
 									{/each}
-									<a role="menuitem" class="sub" href={resolve('/inbox')} onclick={() => (boardsOpen = false)}>Inbox</a>
 									<a role="menuitem" class="sub" href={resolve('/')} onclick={() => (boardsOpen = false)}>todos os quadros</a>
 								</div>
 							{/if}
@@ -175,6 +201,15 @@
 	.caret {
 		font-size: 10px;
 		color: var(--grey);
+	}
+	/* faixa invisível entre a palavra e o submenu: o mouse passa por ela sem fechar o menu */
+	.qmenu::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 100%;
+		height: 12px;
 	}
 	.qmenu {
 		position: absolute;
