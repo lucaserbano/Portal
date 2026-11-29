@@ -52,19 +52,21 @@
 	function layout() {
 		const W = innerWidth;
 		const H = innerHeight;
-		if (kind === 'letreiro') {
-			// comprimidos de no máximo 46 px; a palavra ocupa a largura toda no celular
-			cols = Math.max(WORD_COLS + 4, Math.ceil(W / 46));
-			const p = W / cols;
-			rows = Math.ceil(H / p) + 1;
-			const s = new Set<number>();
-			for (const [x, y] of cells(Math.floor((cols - WORD_COLS) / 2), top(H, p, W))) s.add(y * cols + x);
-			lit = s;
-			return;
-		}
 		// o tamanho de sempre dos comprimidos (30 a 54 px), menor no celular para a palavra caber inteira
 		const p = Math.min(Math.max(30, Math.min(54, W * 0.074)), W / (WORD_COLS + 4));
 		const left = (W - WORD_COLS * p) / 2;
+		if (kind === 'letreiro') {
+			// a mesma medida e o mesmo alinhamento das outras páginas: a palavra no centro, a grade a partir dela
+			const c0 = Math.ceil(left / p);
+			pill = p;
+			offX = left - c0 * p;
+			cols = Math.ceil((W - offX) / p);
+			rows = Math.ceil(H / p) + 1;
+			const s = new Set<number>();
+			for (const [x, y] of cells(c0, top(H, p, W))) s.add(y * cols + x);
+			lit = s;
+			return;
+		}
 		pill = p;
 		offX = left - Math.floor(left / p) * p; // a grade de vidro alinhada com a palavra, no centro
 		on = cells(0, top(H, p, W)).map(([x, y]) => [left + x * p, y * p]);
@@ -127,7 +129,7 @@
 		<div class="vidro" style:--p="{pill}px" style:--ox="{offX}px"></div>
 		{#each on as [x, y], i (i)}<i class="aceso" style:left="{x}px" style:top="{y}px" style:--p="{pill}px"></i>{/each}
 	{:else if kind === 'letreiro' && cols}
-		<div class="letreiro" style:--lc={cols}>
+		<div class="letreiro" style:--lc={cols} style:--p="{pill}px" style:margin-left="{offX}px">
 			{#each { length: cols * rows } as _, i (i)}<span class:on={lit.has(i)}></span>{/each}
 		</div>
 	{/if}
@@ -269,21 +271,22 @@
 			inset -1px -1px 4px rgb(110 12 4 / 0.3);
 	}
 
-	/* onde o fundo já termina em vermelho (formulários e agenda), a palavra acende em creme */
-	.noite .aceso,
-	.tunel .aceso {
-		background-color: #fff9cc;
-		box-shadow:
-			inset 0 0 3px 1.5px rgb(255 255 255 / 0.7),
-			inset -1px -1px 4px rgb(158 21 0 / 0.3);
-	}
-
-	/* nos quadros a luz passa do vermelho ao creme: lâmpada creme com aro vermelho, lê nos dois */
-	.comprimidos .aceso {
+	/* quadros, inbox e agenda: lâmpada creme com aro vermelho de dia; à noite, o miolo preto com o mesmo aro.
+	   formulários: miolo preto nos dois modos */
+	.comprimidos .aceso,
+	.menta .aceso,
+	.tunel .aceso,
+	.noite .aceso {
 		background-color: #fff9cc;
 		box-shadow:
 			inset 0 0 0 2px #ff0006,
 			inset 0 0 5px 3px rgb(255 0 6 / 0.35);
+	}
+	.noite .aceso,
+	:global([data-theme='dark']) .comprimidos .aceso,
+	:global([data-theme='dark']) .menta .aceso,
+	:global([data-theme='dark']) .tunel .aceso {
+		background-color: #000;
 	}
 
 	/* ---------- degradês ---------- */
@@ -310,10 +313,10 @@
 	/* ---------- letreiro ---------- */
 	.letreiro {
 		display: grid;
-		grid-template-columns: repeat(var(--lc), 1fr);
-		gap: 1px;
+		grid-template-columns: repeat(var(--lc), var(--p));
 	}
 	.letreiro span {
+		margin: 0.5px;
 		aspect-ratio: 1;
 		border-radius: 50%;
 		background: rgb(110 12 4 / 0.035);

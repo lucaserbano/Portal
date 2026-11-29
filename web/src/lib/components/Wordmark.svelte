@@ -9,7 +9,7 @@
 	let w = $derived(W[lang]);
 </script>
 
-<span class="wm" role="img" aria-label={w.label} lang={lang} style:--h={height} style:--src="url({w.src})" style:aspect-ratio={w.ratio}></span>
+<span class="wm" role="img" aria-label={w.label} lang={lang} style:--h={height} style:--src={`url("${w.src}")`} style:aspect-ratio={w.ratio}></span>
 
 <style>
 	.wm {
