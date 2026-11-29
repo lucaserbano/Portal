@@ -144,9 +144,25 @@ function cardBacks(w: number, h: number, dpr: number, count = 16) {
   });
 }
 
-async function bitmap(
+type Bmp = (CanvasImageSource & { width: number; height: number }) | null;
+// cópias reduzidas já prontas (feitas com calma antes do clique, ver prepareCard)
+const ready = new WeakMap<HTMLImageElement, Promise<Bmp>>();
+// prepara a cópia de uma foto antes da animação: no clique ela já está pronta e nada trava no começo
+export function prepareCard(img: HTMLImageElement) {
+  let job = ready.get(img);
+  if (!job) {
+    job = makeBitmap(img);
+    ready.set(img, job);
+  }
+  return job;
+}
+function bitmap(img: HTMLImageElement | HTMLCanvasElement): Promise<Bmp> {
+  return img instanceof HTMLImageElement ? prepareCard(img) : makeBitmap(img);
+}
+
+async function makeBitmap(
   img: HTMLImageElement | HTMLCanvasElement,
-): Promise<(CanvasImageSource & { width: number; height: number }) | null> {
+): Promise<Bmp> {
   try {
     if (img instanceof HTMLCanvasElement) return img;
     if (!img.complete || !img.naturalWidth) {
@@ -184,19 +200,10 @@ export async function playShuffle(
   const ch = cw * P.cartaProporcao;
   const cx = W / 2,
     base = H / 2 + 50;
-  // as fotos à mostra são esperadas; as escondidas carregam enquanto as cartas andam de verso
-  // (só aparecem viradas lá no fim, na distribuição)
-  const bmps: ((CanvasImageSource & { width: number; height: number }) | null)[] = cards.map(() => null);
-  let ctxReady: CanvasRenderingContext2D | null = null;
-  await Promise.all(
-    cards.map((c, i) => {
-      const job = bitmap(c.img).then((b) => {
-        bmps[i] = b;
-        if (b && ctxReady) ctxReady.drawImage(b, -9, -9, 2, 2); // aquece fora da tela
-      });
-      return c.hidden ? null : job;
-    }),
-  );
+  // todas as cópias são esperadas antes de começar, inclusive as das fotos escondidas (depois do "estou com sorte").
+  // Antes, essas chegavam no meio da animação e cada uma subia para a placa de vídeo ali: era a travada do começo.
+  // Normalmente já estão prontas (a galeria as prepara em segundo plano), então a espera é zero.
+  const bmps: Bmp[] = await Promise.all(cards.map((c) => bitmap(c.img)));
   let to: (DOMRect | null)[] = cards.map(() => null);
   const backs = cardBacks(cw, ch, dpr);
   const canvas = document.createElement("canvas");
@@ -214,7 +221,6 @@ export async function playShuffle(
   const ctx = canvas.getContext("2d")!;
   ctx.scale(dpr, dpr);
   ctx.imageSmoothingQuality = "high";
-  ctxReady = ctx;
 
   // ---------- os dois montes, um de frente para o outro ----------
   // a ponta de dentro de cada carta é a de baixo (y positivo); girar -θ no monte da esquerda e +θ no da direita
@@ -614,6 +620,7 @@ export async function playShuffle(
     canvas.style.transition = "opacity .14s linear";
     canvas.style.opacity = "0";
     setTimeout(() => canvas.remove(), 160);
+    cards.forEach((c) => c.img instanceof HTMLImageElement && ready.delete(c.img));
     bmps.forEach((b) => (b as ImageBitmap | null)?.close?.());
   };
 }

@@ -5,7 +5,7 @@
 	import { tick } from 'svelte';
 	import { photos, type Photo } from '#lib/photos.ts';
 	import Lightbox from '#lib/components/Lightbox.svelte';
-	import { playShuffle, riffleOrder } from '#lib/shuffle.ts';
+	import { playShuffle, prepareCard, riffleOrder } from '#lib/shuffle.ts';
 
 	let all = $state<Photo[]>([]);
 	let lucky = $state<Photo | null>(null);
@@ -39,11 +39,25 @@
 		}
 		return img;
 	}
+	// e, uma de cada vez, já deixa pronta a cópia reduzida que a animação desenha (nada disso acontece no clique)
 	$effect(() => {
-		if (!lucky) return;
+		// só depois que a animação termina (as cópias usadas nela são descartadas no fim)
+		if (!lucky || busy) return;
 		const cur = lucky;
-		const idle = (cb: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(cb) : setTimeout(cb, 300));
-		idle(() => all.forEach((p) => p !== cur && hold(p)));
+		const rest = all.filter((p) => p !== cur);
+		let stop = false;
+		const idle = () => new Promise<void>((r) => ('requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 400 }) : setTimeout(r, 50)));
+		(async () => {
+			await idle();
+			const shown = imgOf(cur);
+			if (shown) await prepareCard(shown);
+			for (const p of rest) {
+				if (stop) return;
+				await idle();
+				await prepareCard(hold(p));
+			}
+		})();
+		return () => (stop = true);
 	});
 
 	// segura a rolagem enquanto as cartas estão na mesa (as posições são da tela).
