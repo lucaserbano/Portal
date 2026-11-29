@@ -25,6 +25,27 @@
 	const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const imgOf = (p: Photo) => els.get(p.url)?.querySelector('img') ?? null;
 
+	// com uma foto só na tela ("estou com sorte"), as outras saem da página: ficam carregadas aqui, em segundo plano,
+	// para o próximo "embaralhar" começar na hora (sem esperar o download no meio da animação)
+	const held = new Map<string, HTMLImageElement>();
+	function hold(p: Photo) {
+		let img = held.get(p.url);
+		if (!img) {
+			img = new Image();
+			img.decoding = 'async';
+			img.src = p.url;
+			held.set(p.url, img);
+			img.decode().catch(() => {});
+		}
+		return img;
+	}
+	$effect(() => {
+		if (!lucky) return;
+		const cur = lucky;
+		const idle = (cb: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(cb) : setTimeout(cb, 300));
+		idle(() => all.forEach((p) => p !== cur && hold(p)));
+	});
+
 	// segura a rolagem enquanto as cartas estão na mesa (as posições são da tela).
 	// Sem esconder a barra de rolagem: escondê-la alarga a página e a grade se redimensiona no começo.
 	function lockScroll() {
@@ -61,9 +82,8 @@
 		const cards = cur.map((p) => {
 			const shown = imgOf(p);
 			if (shown) return { img: shown, from: shown.getBoundingClientRect() };
-			const img = new Image(); // fora da tela: a foto já está no cache do navegador
-			img.src = p.url;
-			return { img, from: luckyRect ?? new DOMRect(innerWidth / 2, innerHeight / 2, 1, 1) };
+			// fora da tela: sai de trás da carta à mostra
+			return { img: hold(p), from: luckyRect ?? new DOMRect(innerWidth / 2, innerHeight / 2, 1, 1), hidden: true };
 		});
 		const unlock = lockScroll();
 		try {

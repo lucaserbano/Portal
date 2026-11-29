@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Wordmark from '#lib/components/Wordmark.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, auth } from '#lib/api.ts';
@@ -58,7 +59,7 @@
 			<button disabled={busy || !password || !username}>{busy ? 'entrando…' : 'entrar'}</button>
 		</form>
 
-		<h1 class="wordmark">πύλη</h1>
+		<h1 class="wordmark"><Wordmark height="100%" /></h1>
 	</div>
 </div>
 
@@ -182,10 +183,8 @@
 		margin-top: 10px;
 	}
 	.wordmark {
-		font-size: clamp(80px, 18vw, 240px);
-		line-height: 0.9;
-		letter-spacing: -0.03em;
-		padding-bottom: var(--gutter);
-		font-weight: 400;
+		height: clamp(110px, 26vw, 300px);
+		margin-bottom: var(--gutter);
+		display: flex;
 	}
 </style>

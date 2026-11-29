@@ -4,47 +4,73 @@
 	//   comprimidos: o túnel de cor visto através de comprimidos de vidro, a luz andando devagar
 	//   menta:       creme → menta (dia), preto → menta (noite): a menta sempre embaixo
 	//   noite:       branco → creme → vermelho (dia), preto → inferno → brasa → vermelho (noite)
-	//   letreiro:    πύλη em comprimidos, aceso em vermelho
+	//   letreiro:    Πύλη em comprimidos, aceso em vermelho
+	// Em todos, a palavra Πύλη aparece acendendo alguns dos comprimidos de vidro.
 	//   tunel:       túnel de cor, inferno no centro abrindo até o creme (dia) ou vermelho no centro até o preto (noite)
 	import { onMount } from 'svelte';
 
 	let { kind }: { kind: 'comprimidos' | 'menta' | 'noite' | 'letreiro' | 'tunel' } = $props();
 
 	// ---------- letreiro: a mesma grade do manual (cada letra com 5 de largura e 10 de altura) ----------
+	// Π maiúsculo (esboço de 29/11/2026): barra em cima e as duas pernas retas
 	const G: Record<string, string[]> = {
-		π: ['.....', '.....', '.....', '#####', '.#.#.', '.#.#.', '.#.#.', '.#..#', '.....', '.....'],
+		Π: ['.....', '.....', '#####', '#...#', '#...#', '#...#', '#...#', '#...#', '.....', '.....'],
 		ύ: ['...#.', '..#..', '.....', '#...#', '#...#', '#...#', '#...#', '.###.', '.....', '.....'],
 		λ: ['##...', '..#..', '..#..', '..#..', '.#.#.', '.#.#.', '#...#', '#...#', '.....', '.....'],
 		η: ['.....', '.....', '.....', '#.##.', '##..#', '#...#', '#...#', '#...#', '....#', '....#']
 	};
-	const WORD = [...'πύλη'];
+	const WORD = [...'Πύλη'];
 	const WORD_COLS = WORD.length * 5 + (WORD.length - 1); // 23
+
+	// as casas acesas da palavra, a partir da coluna x0 e da linha y0
+	function cells(x0: number, y0: number) {
+		const out: [number, number][] = [];
+		WORD.forEach((ch, i) =>
+			G[ch].forEach((row, y) =>
+				[...row].forEach((c, x) => {
+					if (c === '#') out.push([x0 + i * 6 + x, y0 + y]);
+				})
+			)
+		);
+		return out;
+	}
+	// linha de cima da palavra: no meio da tela no computador; no pé, com 2 comprimidos de margem, no celular
+	// (e sempre no pé na agenda, onde o fundo só aparece no fim da página)
+	// Quadros e Inbox também no pé no computador: os quadros e a lista cobrem o meio da tela
+	const atFoot = (W: number) => W <= 600 || kind === 'tunel' || kind === 'comprimidos' || kind === 'menta';
+	const top = (H: number, p: number, W: number) =>
+		atFoot(W) ? Math.max(0, Math.floor(H / p - 11.5)) : Math.max(0, Math.round((Math.floor(H / p) - 10) / 2));
 
 	let cols = $state(0);
 	let rows = $state(0);
 	let lit = $state(new Set<number>());
+	// nas outras páginas a palavra acende alguns dos comprimidos de vidro (que cobrem a tela)
+	let pill = $state(0);
+	let offX = $state(0);
+	let on = $state<[number, number][]>([]);
 
 	function layout() {
 		const W = innerWidth;
 		const H = innerHeight;
-		// comprimidos de no máximo 46 px; a palavra ocupa a largura toda no celular
-		cols = Math.max(WORD_COLS + 4, Math.ceil(W / 46));
-		const p = W / cols;
-		rows = Math.ceil(H / p) + 1;
-		const x0 = Math.floor((cols - WORD_COLS) / 2);
-		// no computador a palavra fica no meio da tela; no celular, no pé, com 2 comprimidos de margem
-		// (a página de clientes tem um respiro no fim, no celular, para ela aparecer inteira)
-		const visible = Math.floor(H / p);
-		const y0 = W <= 600 ? Math.max(0, Math.floor(H / p - 11.5)) : Math.max(0, Math.round((visible - 10) / 2));
-		const s = new Set<number>();
-		WORD.forEach((ch, i) =>
-			G[ch].forEach((row, y) =>
-				[...row].forEach((c, x) => {
-					if (c === '#') s.add((y0 + y) * cols + x0 + i * 6 + x);
-				})
-			)
-		);
-		lit = s;
+		if (kind === 'letreiro') {
+			// comprimidos de no máximo 46 px; a palavra ocupa a largura toda no celular
+			cols = Math.max(WORD_COLS + 4, Math.ceil(W / 46));
+			const p = W / cols;
+			rows = Math.ceil(H / p) + 1;
+			const s = new Set<number>();
+			for (const [x, y] of cells(Math.floor((cols - WORD_COLS) / 2), top(H, p, W))) s.add(y * cols + x);
+			lit = s;
+			return;
+		}
+		// o tamanho de sempre dos comprimidos (30 a 54 px), menor no celular para a palavra caber inteira
+		const p = Math.min(Math.max(30, Math.min(54, W * 0.074)), W / (WORD_COLS + 4));
+		const left = (W - WORD_COLS * p) / 2;
+		pill = p;
+		offX = left - Math.floor(left / p) * p; // a grade de vidro alinhada com a palavra, no centro
+		on = cells(0, top(H, p, W)).map(([x, y]) => [left + x * p, y * p]);
+		// com a palavra no pé, um espaço no fim da página para ela aparecer inteira
+		// (a agenda já tem o dela, e a página de clientes, o respiro próprio)
+		document.body.style.paddingBottom = atFoot(W) && kind !== 'tunel' ? Math.round(p * 11.5) + 'px' : '';
 	}
 
 	// ---------- degradês seguem o mouse: a cor desliza um pouco para o lado do ponteiro ----------
@@ -69,7 +95,6 @@
 	});
 
 	onMount(() => {
-		if (kind !== 'letreiro') return;
 		layout();
 		let w = innerWidth;
 		let h = innerHeight;
@@ -82,19 +107,25 @@
 			}
 		};
 		addEventListener('resize', onResize);
-		return () => removeEventListener('resize', onResize);
+		return () => {
+			removeEventListener('resize', onResize);
+			document.body.style.paddingBottom = '';
+		};
 	});
 </script>
 
 <div class="bg {kind}" aria-hidden="true" bind:this={el}>
 	{#if kind === 'comprimidos'}
 		<div class="segue"><div class="luz"></div></div>
-		<div class="vidro"></div>
 	{:else if kind === 'menta' || kind === 'noite'}
 		<div class="segue"><div class="grad"></div></div>
 		<div class="grao"></div>
 	{:else if kind === 'tunel'}
 		<div class="segue"><div class="grad"></div></div>
+	{/if}
+	{#if kind !== 'letreiro' && pill}
+		<div class="vidro" style:--p="{pill}px" style:--ox="{offX}px"></div>
+		{#each on as [x, y], i (i)}<i class="aceso" style:left="{x}px" style:top="{y}px" style:--p="{pill}px"></i>{/each}
 	{:else if kind === 'letreiro' && cols}
 		<div class="letreiro" style:--lc={cols}>
 			{#each { length: cols * rows } as _, i (i)}<span class:on={lit.has(i)}></span>{/each}
@@ -198,10 +229,10 @@
 	}
 	/* o vidro: comprimidos quase encostados, um padrão só por cima da luz (sem desfoque por comprimido) */
 	.vidro {
-		--p: clamp(30px, 7.4vw, 54px);
 		position: absolute;
 		inset: 0;
 		background-size: var(--p) var(--p);
+		background-position: var(--ox) 0;
 		background-image:
 			radial-gradient(circle closest-side, rgb(255 255 255 / 0.1) 0, rgb(255 255 255 / 0) 55%, transparent 100%),
 			radial-gradient(
@@ -222,6 +253,37 @@
 				rgb(0 0 0 / 0.4) 97%,
 				transparent 100%
 			);
+	}
+
+	/* a palavra: comprimidos acesos, na mesma grade do vidro */
+	.aceso {
+		position: absolute;
+		width: var(--p);
+		height: var(--p);
+		padding: 0.5px;
+		background: #ff0006;
+		background-clip: content-box;
+		border-radius: 50%;
+		box-shadow:
+			inset 0 0 3px 1.5px rgb(255 150 140 / 0.55),
+			inset -1px -1px 4px rgb(110 12 4 / 0.3);
+	}
+
+	/* onde o fundo já termina em vermelho (formulários e agenda), a palavra acende em creme */
+	.noite .aceso,
+	.tunel .aceso {
+		background-color: #fff9cc;
+		box-shadow:
+			inset 0 0 3px 1.5px rgb(255 255 255 / 0.7),
+			inset -1px -1px 4px rgb(158 21 0 / 0.3);
+	}
+
+	/* nos quadros a luz passa do vermelho ao creme: lâmpada creme com aro vermelho, lê nos dois */
+	.comprimidos .aceso {
+		background-color: #fff9cc;
+		box-shadow:
+			inset 0 0 0 2px #ff0006,
+			inset 0 0 5px 3px rgb(255 0 6 / 0.35);
 	}
 
 	/* ---------- degradês ---------- */

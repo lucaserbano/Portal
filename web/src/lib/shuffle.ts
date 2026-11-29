@@ -6,7 +6,8 @@
 // No "estou com sorte", a carta do meio do maço é puxada para fora e revelada.
 // Feita e ajustada na bancada (artefato), sem os controles.
 
-export type Card = { img: HTMLImageElement | HTMLCanvasElement; from: DOMRect };
+// hidden: a foto não estava na tela (depois do "estou com sorte"): começa escondida atrás da carta à mostra
+export type Card = { img: HTMLImageElement | HTMLCanvasElement; from: DOMRect; hidden?: boolean };
 // Valores escolhidos na bancada (artefato "Embaralhar", 28/11/2026)
 const P = {
   cartaLargura: 180,
@@ -183,7 +184,19 @@ export async function playShuffle(
   const ch = cw * P.cartaProporcao;
   const cx = W / 2,
     base = H / 2 + 50;
-  const bmps = await Promise.all(cards.map((c) => bitmap(c.img)));
+  // as fotos à mostra são esperadas; as escondidas carregam enquanto as cartas andam de verso
+  // (só aparecem viradas lá no fim, na distribuição)
+  const bmps: ((CanvasImageSource & { width: number; height: number }) | null)[] = cards.map(() => null);
+  let ctxReady: CanvasRenderingContext2D | null = null;
+  await Promise.all(
+    cards.map((c, i) => {
+      const job = bitmap(c.img).then((b) => {
+        bmps[i] = b;
+        if (b && ctxReady) ctxReady.drawImage(b, -9, -9, 2, 2); // aquece fora da tela
+      });
+      return c.hidden ? null : job;
+    }),
+  );
   let to: (DOMRect | null)[] = cards.map(() => null);
   const backs = cardBacks(cw, ch, dpr);
   const canvas = document.createElement("canvas");
@@ -201,11 +214,13 @@ export async function playShuffle(
   const ctx = canvas.getContext("2d")!;
   ctx.scale(dpr, dpr);
   ctx.imageSmoothingQuality = "high";
+  ctxReady = ctx;
 
   // ---------- os dois montes, um de frente para o outro ----------
   // a ponta de dentro de cada carta é a de baixo (y positivo); girar -θ no monte da esquerda e +θ no da direita
   // deixa essas pontas viradas para o meio
   const half = Math.ceil(n / 2);
+  const anyHidden = cards.some((c) => c.hidden);
   const th = (P.inclinacaoMontes * Math.PI) / 180;
   const ex =
     (ch / 2) * Math.abs(Math.sin(th)) + (cw / 2) * Math.abs(Math.cos(th)); // meia largura de uma carta girada
@@ -397,7 +412,9 @@ export async function playShuffle(
         rt = relT(i);
       if (t < rt) {
         // 1. da grade para o monte (vira o verso, gira e deita na mesa); depois espera, entortando a ponta
-        const g = inOut(clamp01((t - i * gStag) / GD));
+        // depois do "estou com sorte" todas saem juntas: as escondidas abrem por trás da carta à mostra,
+        // que fica por cima até virar (sem defasagem, nenhuma aparece no lugar dela)
+        const g = inOut(clamp01((t - (anyHidden ? 0 : i * gStag)) / GD));
         const x = lerp(fx, p.x, g),
           y = lerp(fy, p.y, g) - Math.sin(g * Math.PI) * P.arcoJuntar;
         // o monte inteiro entorta junto (as de cima um pouco mais, como sob o polegar)
@@ -406,7 +423,7 @@ export async function playShuffle(
         const size = i < half ? half : n - half;
         const detail = size - 1 - p.k < 4 || p.k < 2 ? 1 : 0; // a de cima, as logo abaixo e as que estão para soltar
         layers.push([
-          1000 + p.k * 2 + (i < half ? 0 : 1),
+          anyHidden && g < 0.5 ? (cards[i].hidden ? 100 + p.k : 5000) : 1000 + p.k * 2 + (i < half ? 0 : 1),
           () =>
             draw(
               i,
@@ -415,7 +432,7 @@ export async function playShuffle(
               lerp(f.width, cw, g),
               lerp(f.height, ch, g),
               lerp(0, p.rot, g),
-              Math.cos(g * Math.PI),
+              cards[i].hidden ? -1 : Math.cos(g * Math.PI),
               g,
               1,
               lerp(1, P.perfil, g),

@@ -8,6 +8,7 @@
 	import type { LayoutProps } from './$types';
 	import Intro from '#lib/components/Intro.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
+	import Wordmark from '#lib/components/Wordmark.svelte';
 	import { theme, setTheme } from '#lib/theme.svelte.ts';
 
 	let { children }: LayoutProps = $props();
@@ -107,7 +108,7 @@
 {:else if auth.token}
 	<header class="page top">
 		<div class="bar grid">
-			<a class="brand" href={resolve('/')} aria-label="πύλη, quadros"><Symbol size={22} /><span lang="el">πύλη</span></a>
+			<a class="brand" href={resolve('/')} aria-label="πύλη, quadros"><Symbol size={22} /><Wordmark height="30px" /></a>
 			<nav aria-label="Principal">
 				{#each nav as item (item.href)}
 					{#if item.href === '/'}
