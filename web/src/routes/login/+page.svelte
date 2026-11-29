@@ -43,7 +43,7 @@
 
 	<div class="page content">
 		<div class="top">
-			<span>πύλη — portal</span>
+			<span>Πύλη — portal</span>
 			<span class="modo" role="group" aria-label="Modo da abertura e do portal">
 				<button type="button" class:on={theme.v === 'light'} aria-pressed={theme.v === 'light'} onclick={() => setTheme('light')}>dia</button>
 				<button type="button" class:on={theme.v === 'dark'} aria-pressed={theme.v === 'dark'} onclick={() => setTheme('dark')}>noite</button>
@@ -59,7 +59,11 @@
 			<button disabled={busy || !password || !username}>{busy ? 'entrando…' : 'entrar'}</button>
 		</form>
 
-		<h1 class="wordmark"><Wordmark height="100%" /></h1>
+		<!-- Πύλη e PYLE se alternam no mesmo lugar, na mesma altura -->
+		<h1 class="wordmark" aria-label="Πύλη">
+			<span class="wm el" aria-hidden="true"><Wordmark height="100%" /></span>
+			<span class="wm pt" aria-hidden="true"><Wordmark height="100%" lang="pt" /></span>
+		</h1>
 	</div>
 </div>
 
@@ -182,9 +186,51 @@
 		justify-self: start;
 		margin-top: 10px;
 	}
+	/* --h: altura das duas palavras (o PYLE fica um pouco mais estreito) */
 	.wordmark {
-		height: clamp(110px, 26vw, 300px);
+		--h: clamp(110px, 26vw, 300px);
+		height: var(--h);
+		width: calc(var(--h) * 270.19 / 126.47);
 		margin-bottom: var(--gutter);
+		position: relative;
+	}
+	.wm {
+		position: absolute;
+		left: 0;
+		bottom: 0;
 		display: flex;
+		animation: troca 10s ease-in-out infinite;
+	}
+	.wm.el,
+	.wm.pt {
+		height: 100%;
+	}
+	.wm.pt {
+		animation-delay: -5s; /* meio ciclo atrás: entra quando o Πύλη sai */
+	}
+	/* 4 s parado, 1 s de transição cruzada (com um leve desfoque), e troca */
+	@keyframes troca {
+		0%,
+		40% {
+			opacity: 1;
+			filter: blur(0);
+		}
+		50%,
+		90% {
+			opacity: 0;
+			filter: blur(6px);
+		}
+		100% {
+			opacity: 1;
+			filter: blur(0);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.wm {
+			animation: none;
+		}
+		.wm.pt {
+			display: none;
+		}
 	}
 </style>

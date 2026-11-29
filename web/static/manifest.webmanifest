@@ -1,6 +1,6 @@
 {
-	"name": "πύλη",
-	"short_name": "πύλη",
+	"name": "Πύλη",
+	"short_name": "Πύλη",
 	"start_url": "./",
 	"display": "standalone",
 	"background_color": "#000000",

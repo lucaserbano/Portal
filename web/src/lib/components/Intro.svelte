@@ -219,7 +219,7 @@
 {#if !gone}
 	<div class="intro" style:background={BG} class:fading class:reduce onclick={finish} onkeydown={(e) => e.key === 'Escape' && finish()} role="presentation">
 		<canvas bind:this={canvas} aria-hidden="true"></canvas>
-		<span class="sr-only">πύλη</span>
+		<span class="sr-only">Πύλη</span>
 	</div>
 {/if}
 

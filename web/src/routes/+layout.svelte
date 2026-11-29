@@ -108,7 +108,7 @@
 {:else if auth.token}
 	<header class="page top">
 		<div class="bar grid">
-			<a class="brand" href={resolve('/')} aria-label="πύλη, quadros"><Symbol size={22} /><Wordmark height="30px" /></a>
+			<a class="brand" href={resolve('/')} aria-label="Πύλη, quadros"><Symbol size={22} /><Wordmark height="30px" /></a>
 			<nav aria-label="Principal">
 				{#each nav as item (item.href)}
 					{#if item.href === '/'}
