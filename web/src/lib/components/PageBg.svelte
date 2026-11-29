@@ -282,6 +282,12 @@
 			inset 0 0 0 2px #ff0006,
 			inset 0 0 5px 3px rgb(255 0 6 / 0.35);
 	}
+	/* na inbox o aro acompanha o degradê: menta, não vermelho */
+	.menta .aceso {
+		box-shadow:
+			inset 0 0 0 2px #02d7a4,
+			inset 0 0 5px 3px rgb(2 215 164 / 0.4);
+	}
 	.noite .aceso,
 	:global([data-theme='dark']) .comprimidos .aceso,
 	:global([data-theme='dark']) .menta .aceso,
