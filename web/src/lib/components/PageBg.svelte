@@ -267,6 +267,29 @@
 				transparent 100%
 			);
 	}
+	/* inbox: o vidro acompanha o degradê creme → menta (aro verde-menta, não vermelho) */
+	.menta .vidro {
+		background-image:
+			radial-gradient(circle closest-side, rgb(255 255 255 / 0.12) 0, rgb(255 255 255 / 0) 55%, transparent 100%),
+			radial-gradient(
+				circle closest-side,
+				rgb(255 255 255 / 0.06) 0 84%,
+				rgb(0 150 112 / 0.42) 92%,
+				rgb(0 70 52 / 0.16) 97%,
+				transparent 100%
+			);
+	}
+	:global([data-theme='dark']) .menta .vidro {
+		background-image:
+			radial-gradient(circle closest-side, rgb(255 255 255 / 0.06) 0, rgb(255 255 255 / 0) 55%, transparent 100%),
+			radial-gradient(
+				circle closest-side,
+				rgb(255 255 255 / 0.03) 0 84%,
+				rgb(2 215 164 / 0.3) 92%,
+				rgb(0 0 0 / 0.4) 97%,
+				transparent 100%
+			);
+	}
 
 	/* a palavra: comprimidos acesos, na mesma grade do vidro */
 	.aceso {

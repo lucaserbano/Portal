@@ -4,11 +4,17 @@
 	import { api } from '#lib/api.ts';
 	import Doodle from '#lib/components/Doodle.svelte';
 	import { plural } from '#lib/model.ts';
+	import BoardChecklists from '#lib/components/BoardChecklists.svelte';
+	import TaskPanel from '#lib/components/TaskPanel.svelte';
 
 	type Board = { id: string; name: string; lists: number; open_tasks: number; late_tasks: number };
 
 	let data = $state(api<{ boards: Board[]; inbox: number }>('/boards'));
 	let newBoard = $state('');
+	// "checklists": os checklists de todos os quadros de uma vez (como no quadro, mas de todos)
+	let view = $state<'quadros' | 'checklists'>('quadros');
+	let openTask = $state<string | null>(null);
+	let reload = $state(0);
 
 	async function createBoard(e: SubmitEvent) {
 		e.preventDefault();
@@ -29,9 +35,22 @@
 
 <section class="grid head">
 	<h1 class="title-xl">Quadros</h1>
-	<p class="meta date">{today}</p>
+	<p class="meta date">
+		<span>{today}</span>
+		<button class="link" onclick={() => (view = view === 'quadros' ? 'checklists' : 'quadros')} aria-pressed={view === 'checklists'}
+			>{view === 'quadros' ? 'checklists' : 'quadros'}</button
+		>
+	</p>
 </section>
 
+{#if view === 'checklists'}
+	<section class="cl">
+		{#key reload}<BoardChecklists onopen={(tid) => (openTask = tid)} />{/key}
+	</section>
+	{#if openTask}
+		<TaskPanel id={openTask} onclose={() => (openTask = null)} onchange={() => reload++} />
+	{/if}
+{:else}
 {#await data}
 	<p class="meta">carregando…</p>
 {:then { boards, inbox }}
@@ -59,6 +78,7 @@
 {:catch err}
 	<p class="err" role="alert">{err.message}</p>
 {/await}
+{/if}
 
 <style>
 	.head {
@@ -74,6 +94,27 @@
 		color: var(--black); /* sobre os comprimidos o cinza some */
 		grid-column: 9 / span 4;
 		justify-self: end;
+		display: flex;
+		gap: 16px;
+		align-items: baseline;
+	}
+	.link {
+		background: none;
+		border: 0;
+		padding: 0;
+		font: inherit;
+		color: var(--black);
+		cursor: pointer;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.link:hover {
+		color: var(--accent);
+	}
+	/* sobre os comprimidos: fundo liso para o texto dos checklists ficar legível */
+	.cl {
+		background: var(--white);
+		padding: 14px 16px 18px;
 	}
 	.board {
 		min-height: 150px;

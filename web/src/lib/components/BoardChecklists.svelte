@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Todos os checklists do quadro num lugar só, separados por card e tarefa
+	// Todos os checklists do quadro num lugar só, separados por card e tarefa.
+	// Sem boardId: os checklists de todos os quadros, separados por quadro (o card aparece em cada tarefa).
 	import { api } from '#lib/api.ts';
 	import { pct } from './Checklist.svelte';
 
@@ -14,16 +15,29 @@
 		weight: number | null;
 		done: number;
 		person_id: string | null;
+		board_id?: string;
+		board_name?: string;
 	};
 
-	let { boardId, people, onopen }: { boardId: string; people: { id: string; name: string }[]; onopen: (taskId: string) => void } = $props();
+	let {
+		boardId,
+		people = [],
+		onopen
+	}: { boardId?: string; people?: { id: string; name: string }[]; onopen: (taskId: string) => void } = $props();
+	const all = $derived(!boardId);
+	let allPeople = $state<{ id: string; name: string }[]>([]);
 
 	let rows = $state<Row[]>([]);
 	let loaded = $state(false);
 	let hideDone = $state(false);
 
 	async function load() {
-		rows = (await api<{ items: Row[] }>(`/boards/${boardId}/checklists`)).items;
+		if (boardId) rows = (await api<{ items: Row[] }>(`/boards/${boardId}/checklists`)).items;
+		else {
+			const d = await api<{ items: Row[]; people: { id: string; name: string }[] }>('/checklists');
+			rows = d.items;
+			allPeople = d.people;
+		}
 		loaded = true;
 	}
 	$effect(() => {
@@ -31,15 +45,16 @@
 		load();
 	});
 
-	// card → tarefa → itens (mantém a ordem do quadro)
+	// card (ou quadro, na visão de todos) → tarefa → itens (mantém a ordem do quadro)
 	const groups = $derived.by(() => {
-		const out: { list: string; tasks: { id: string; title: string; done: boolean; items: Row[] }[] }[] = [];
+		const out: { key: string; list: string; tasks: { id: string; title: string; card: string; done: boolean; items: Row[] }[] }[] = [];
 		for (const r of rows) {
-			const list = r.list_name ?? 'sem card';
-			let g = out.find((x) => x.list === list);
-			if (!g) out.push((g = { list, tasks: [] }));
+			const card = r.list_name ?? 'sem card';
+			const key = all ? (r.board_id ?? '') : card;
+			let g = out.find((x) => x.key === key);
+			if (!g) out.push((g = { key, list: all ? (r.board_name ?? '') : card, tasks: [] }));
 			let t = g.tasks.find((x) => x.id === r.task_id);
-			if (!t) g.tasks.push((t = { id: r.task_id, title: r.task_title, done: !!r.task_done, items: [] }));
+			if (!t) g.tasks.push((t = { id: r.task_id, title: r.task_title, card, done: !!r.task_done, items: [] }));
 			t.items.push(r);
 		}
 		return out;
@@ -49,7 +64,7 @@
 		r.done = r.done ? 0 : 1;
 		await api(`/checklist/${r.id}`, { method: 'PATCH', body: JSON.stringify({ done: r.done }) });
 	}
-	const who = (id: string | null) => people.find((p) => p.id === id)?.name;
+	const who = (id: string | null) => (all ? allPeople : people).find((p) => p.id === id)?.name;
 	const totals = $derived({ done: rows.filter((r) => r.done).length, total: rows.length });
 </script>
 
@@ -59,11 +74,11 @@
 </div>
 
 {#if loaded && !rows.length}
-	<p class="label empty">Nenhuma tarefa deste quadro tem checklist ainda.</p>
+	<p class="label empty">{all ? 'Nenhuma tarefa tem checklist ainda.' : 'Nenhuma tarefa deste quadro tem checklist ainda.'}</p>
 {/if}
 
 <div class="cols">
-	{#each groups as g (g.list)}
+	{#each groups as g (g.key)}
 		<section class="group">
 			<h2 class="gname">{g.list}</h2>
 			{#each g.tasks as t (t.id)}
@@ -73,6 +88,7 @@
 						<button class="tt" class:done={t.done} onclick={() => onopen(t.id)}>{t.title}</button>
 						<span class="meta" class:full={p === 100}>{t.items.filter((i) => i.done).length}/{t.items.length}</span>
 					</header>
+					{#if all}<span class="meta card">{t.card}</span>{/if}
 					<div class="track"><span style:width="{p}%"></span></div>
 					<ul>
 						{#each t.items.filter((i) => !hideDone || !i.done) as r (r.id)}
@@ -157,6 +173,10 @@
 	}
 	.full {
 		color: var(--accent);
+	}
+	.card {
+		margin-top: -6px;
+		color: var(--grey);
 	}
 	.track {
 		height: 3px;

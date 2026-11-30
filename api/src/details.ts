@@ -282,6 +282,24 @@ details.get('/boards/:id/checklists', async (c) => {
   return c.json({ items: rows });
 });
 
+// Os checklists de todos os quadros (não arquivados), por quadro, card e tarefa; com as pessoas
+details.get('/checklists', async (c) => {
+  const [rows, people] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT ci.*, t.title AS task_title, t.done_at AS task_done, p.list_id, l.name AS list_name,
+              b.id AS board_id, b.name AS board_name
+       FROM checklist_items ci
+       JOIN tasks t ON t.id = ci.task_id
+       JOIN task_placements p ON p.task_id = t.id
+       JOIN boards b ON b.id = p.board_id AND b.archived = 0
+       LEFT JOIN lists l ON l.id = p.list_id
+       ORDER BY b.position, l.position, p.position, ci.position`,
+    ).all<Row>(),
+    c.env.DB.prepare('SELECT id, name FROM people ORDER BY name').all<Row>(),
+  ]);
+  return c.json({ items: rows.results, people: people.results });
+});
+
 // ---------- Anexos ----------
 details.post('/tasks/:id/attachments', async (c) => {
   const tid = c.req.param('id');
