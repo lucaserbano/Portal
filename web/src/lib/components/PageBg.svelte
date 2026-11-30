@@ -173,7 +173,7 @@
 	   e o véu só se desfaz abaixo dele */
 	@media (max-width: 720px) {
 		.topo {
-			--menu: calc(max(18px, env(safe-area-inset-top, 0px) + 14px) + 92px);
+			--menu: calc(max(18px, env(safe-area-inset-top, 0px) + 14px + var(--top-extra)) + 92px);
 			height: calc(var(--menu) + 220px);
 			background: linear-gradient(
 				180deg,

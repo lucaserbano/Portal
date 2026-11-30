@@ -5,6 +5,9 @@
    Tipo em 3 camadas: Commissioner pesada nos títulos, fina nos números grandes, rótulos na mesma fonte, com números tabulares (monoespaçada só para código). */
 
 :root {
+	/* espaço extra no alto só no app da tela de início: no iOS 26 o sistema borra a faixa logo abaixo
+	   da barra de status, e o menu ficava apagado. No navegador fica 0 */
+	--top-extra: 0px;
 	--black: #000;
 	--white: #fff;
 	--grey: #8e8582; /* cinza puxado para o vermelho */
@@ -241,5 +244,11 @@ input:-webkit-autofill:focus {
 	}
 	button {
 		touch-action: manipulation;
+	}
+}
+
+@media (display-mode: standalone) {
+	:root {
+		--top-extra: 40px;
 	}
 }

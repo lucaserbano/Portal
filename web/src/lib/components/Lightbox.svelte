@@ -231,7 +231,7 @@
 	}
 	.count {
 		position: absolute;
-		top: max(16px, env(safe-area-inset-top));
+		top: max(16px, calc(env(safe-area-inset-top) + var(--top-extra)));
 		left: 16px;
 		color: rgb(255 255 255 / 0.75);
 	}
@@ -248,7 +248,7 @@
 		border-color: #ff0006;
 	}
 	.close {
-		top: max(12px, env(safe-area-inset-top));
+		top: max(12px, calc(env(safe-area-inset-top) + var(--top-extra)));
 		right: 12px;
 		padding: 8px 14px;
 	}
