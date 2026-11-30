@@ -22,8 +22,9 @@
 <script lang="ts">
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
-	import { dndzone, type DndEvent } from 'svelte-dnd-action';
+	import { dragHandle, dragHandleZone, type DndEvent } from 'svelte-dnd-action';
 	import { api } from '#lib/api.ts';
+	import { autosize } from '#lib/autosize.ts';
 	import { between } from '#lib/model.ts';
 
 	let {
@@ -62,7 +63,9 @@
 		e.preventDefault();
 		const t = text.trim();
 		if (!t) return;
-		const temp: CheckItem = { id: `tmp${Date.now()}`, text: t, weight: null, done: 0, person_id: null, position: Infinity };
+		// posição no fim da lista (Infinity viraria null no JSON ao reordenar)
+		const last = list.reduce((m, i) => Math.max(m, Number.isFinite(i.position) ? i.position : 0), 0);
+		const temp: CheckItem = { id: `tmp${Date.now()}`, text: t, weight: null, done: 0, person_id: null, position: last + 1 };
 		pending = [...pending, temp];
 		list = [...list, temp];
 		text = '';
@@ -110,17 +113,30 @@
 		<span style:width="{progress}%"></span>
 	</div>
 
-	<ul use:dndzone={{ items: list, flipDurationMs: 160, type: `check-${taskId}`, dropTargetStyle: {}, delayTouchStart: 180 }} onconsider={consider} onfinalize={finalize}>
+	<ul use:dragHandleZone={{ items: list, flipDurationMs: 160, type: `check-${taskId}`, dropTargetStyle: {} }} onconsider={consider} onfinalize={finalize}>
 		{#each list as item (item.id)}
 			<li class:done={!!item.done} animate:flip={{ duration: 160 }} in:fade={{ duration: 140 }}>
+				<span class="grip" use:dragHandle aria-label="Arrastar item {item.text}">⠿</span>
 				<input type="checkbox" checked={!!item.done} onchange={(e) => patch(item, { done: e.currentTarget.checked ? 1 : 0 })} aria-label="Feito" />
-				<input
+				<!-- textarea que cresce: texto longo quebra linha em vez de ficar cortado -->
+				<textarea
 					class="text"
+					rows="1"
 					value={item.text}
 					aria-label="Item"
-					onchange={(e) => e.currentTarget.value.trim() && patch(item, { text: e.currentTarget.value.trim() })}
-					onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-				/>
+					use:autosize
+					onchange={(e) => {
+						const v = e.currentTarget.value.replace(/\s*\n\s*/g, ' ').trim();
+						if (v) patch(item, { text: v });
+						else e.currentTarget.value = item.text;
+					}}
+					onkeydown={(e) => {
+						if (e.key === 'Enter') {
+							e.preventDefault();
+							e.currentTarget.blur();
+						}
+					}}
+				></textarea>
 				<button
 					class="w"
 					class:on={item.weight === 2 || item.weight === 3}
@@ -168,9 +184,9 @@
 	}
 	li {
 		display: grid;
-		grid-template-columns: auto 1fr auto auto auto;
+		grid-template-columns: auto auto 1fr auto auto auto;
 		gap: 8px;
-		align-items: center;
+		align-items: start;
 		padding: 6px 0;
 		border-bottom: var(--rule-soft);
 		background: var(--white);
@@ -179,17 +195,36 @@
 		text-decoration: line-through;
 		color: var(--grey);
 	}
+	.grip {
+		cursor: grab;
+		color: var(--grey);
+		font-size: 14px;
+		line-height: 1;
+		user-select: none;
+		touch-action: none;
+		padding: 6px 2px;
+		margin-left: -2px;
+	}
 	input[type='checkbox'] {
 		accent-color: var(--accent);
 		width: 16px;
 		height: 16px;
+		margin: 5px 0 0;
 	}
 	.text {
 		border: 0;
 		padding: 4px 0;
 		outline: none;
 		min-width: 0;
+		width: 100%;
 		background: none;
+		font: inherit;
+		color: inherit;
+		line-height: 1.35;
+		resize: none;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+		display: block;
 	}
 	.text:focus {
 		box-shadow: 0 1px 0 var(--accent);
