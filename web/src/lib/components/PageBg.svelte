@@ -267,17 +267,38 @@
 				transparent 100%
 			);
 	}
-	/* inbox: o vidro acompanha o degradê creme → menta (aro verde-menta, não vermelho) */
-	.menta .vidro {
+	/* inbox e formulários de dia: o aro de cada comprimido tem a cor do degradê logo atrás dele
+	   (claro em cima, menta ou vermelho embaixo). O aro é um degradê de cima a baixo da tela,
+	   recortado pelo desenho dos anéis (máscara), e o miolo do vidro fica por cima, como antes */
+	:global(:root:not([data-theme='dark'])) .menta .vidro,
+	:global(:root:not([data-theme='dark'])) .noite .vidro {
 		background-image:
 			radial-gradient(circle closest-side, rgb(255 255 255 / 0.12) 0, rgb(255 255 255 / 0) 55%, transparent 100%),
-			radial-gradient(
-				circle closest-side,
-				rgb(255 255 255 / 0.06) 0 84%,
-				rgb(0 150 112 / 0.42) 92%,
-				rgb(0 70 52 / 0.16) 97%,
-				transparent 100%
-			);
+			radial-gradient(circle closest-side, rgb(255 255 255 / 0.06) 0 84%, transparent 85%);
+	}
+	:global(:root:not([data-theme='dark'])) .menta .vidro::after,
+	:global(:root:not([data-theme='dark'])) .noite .vidro::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		-webkit-mask: radial-gradient(circle closest-side, transparent 0 84%, #000 92%, rgb(0 0 0 / 0.4) 97%, transparent 100%) var(--ox) 0 /
+			var(--p) var(--p);
+		mask: radial-gradient(circle closest-side, transparent 0 84%, #000 92%, rgb(0 0 0 / 0.4) 97%, transparent 100%) var(--ox) 0 / var(--p)
+			var(--p);
+	}
+	/* inbox: creme em cima → menta embaixo (um tom mais fundo que o fundo, para o aro aparecer) */
+	:global(:root:not([data-theme='dark'])) .menta .vidro::after {
+		background: linear-gradient(in oklab 180deg, rgb(205 190 90 / 0.5), rgb(0 140 105 / 0.55));
+	}
+	/* formulários: branco → creme → vermelho, como o degradê */
+	:global(:root:not([data-theme='dark'])) .noite .vidro::after {
+		background: linear-gradient(
+			180deg,
+			rgb(200 196 186 / 0.45) 0%,
+			rgb(215 195 110 / 0.5) 40%,
+			rgb(230 60 40 / 0.55) 75%,
+			rgb(170 10 4 / 0.6) 100%
+		);
 	}
 	:global([data-theme='dark']) .menta .vidro {
 		background-image:

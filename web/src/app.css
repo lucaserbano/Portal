@@ -249,6 +249,6 @@ input:-webkit-autofill:focus {
 
 @media (display-mode: standalone) {
 	:root {
-		--top-extra: 40px;
+		--top-extra: 22px;
 	}
 }

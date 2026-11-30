@@ -129,12 +129,32 @@
 		text-decoration: none;
 		transition: background 0.12s;
 	}
-	.box:hover {
+	/* inverter ao passar o mouse só onde há mouse: no celular o último quadro tocado ficava invertido */
+	@media (hover: hover) {
+		.box:hover {
+			background: var(--black);
+			color: var(--white);
+		}
+		.box:hover .meta {
+			color: var(--white);
+		}
+		.inbox:hover {
+			background: var(--white);
+			color: var(--black);
+		}
+		.inbox:hover .meta {
+			color: var(--black);
+		}
+	}
+	/* a Inbox ao contrário dos quadros: escura de dia, clara à noite */
+	.inbox {
 		background: var(--black);
 		color: var(--white);
+		border-color: var(--black);
 	}
-	.box:hover .meta {
+	.inbox .meta {
 		color: var(--white);
+		opacity: 0.75;
 	}
 	.inbox {
 		grid-column: span 12;
@@ -162,8 +182,10 @@
 	.late {
 		color: var(--accent);
 	}
-	.box:hover .late {
-		color: var(--accent);
+	@media (hover: hover) {
+		.box:hover .late {
+			color: var(--accent);
+		}
 	}
 	.newboard {
 		min-height: 150px;
@@ -171,9 +193,11 @@
 		border-color: var(--grey);
 		justify-content: flex-start;
 	}
-	.newboard:hover {
-		background: var(--white);
-		color: var(--black);
+	@media (hover: hover) {
+		.newboard:hover {
+			background: var(--white);
+			color: var(--black);
+		}
 	}
 	.newboard .btn {
 		align-self: flex-start;
