@@ -9,12 +9,18 @@
 	let password = $state('');
 	let error = $state('');
 	let busy = $state(false);
-	// a foto da sala de luz em tela cheia (privada: link assinado da API)
+	// foto em tela cheia (privada: link assinado da API): à noite a sala de luz, de dia a pyle-48
 	let photo = $state<{ url: string } | null>(null);
+	let dayPhoto = $state<{ url: string } | null>(null);
 	let loaded = $state(false);
+	let dayLoaded = $state(false);
+	let day = $derived(theme.v === 'light');
 	fetch(`${import.meta.env.VITE_API_URL}/public/login-image`)
 		.then((r) => r.json())
-		.then((d) => (photo = d.photo))
+		.then((d) => {
+			photo = d.photo;
+			dayPhoto = d.day;
+		})
 		.catch(() => {});
 
 	async function submit(e: SubmitEvent) {
@@ -37,8 +43,9 @@
 	}
 </script>
 
-<div class="login">
-	{#if photo}<img class="bg" class:on={loaded} src={photo.url} alt="" onload={() => (loaded = true)} />{/if}
+<div class="login" class:dia={day}>
+	{#if photo}<img class="bg" class:on={loaded && !day} src={photo.url} alt="" onload={() => (loaded = true)} />{/if}
+	{#if dayPhoto}<img class="bg dayimg" class:on={dayLoaded && day} src={dayPhoto.url} alt="" onload={() => (dayLoaded = true)} />{/if}
 	<div class="shade"></div>
 
 	<div class="page content">
@@ -68,13 +75,32 @@
 </div>
 
 <style>
-	/* sempre sobre a foto: cores fixas (não mudam com o modo noturno) */
+	/* sempre sobre a foto: cores fixas. Noite: texto branco sobre a sala de luz.
+	   Dia (.dia): texto preto sobre a pyle-48 (cinza claro com a mancha vermelha) */
 	.login {
+		--fg: #fff;
+		--fg-soft: rgb(255 255 255 / 0.7);
+		--fg-line: rgb(255 255 255 / 0.85);
+		--btn: #ff0006;
+		--btn-fg: #fff;
+		--btn-hover: #fff;
+		--btn-hover-fg: #000;
 		position: relative;
 		min-height: 100dvh;
 		background: #000;
-		color: #fff;
+		color: var(--fg);
 		overflow: hidden;
+		transition: background-color 0.6s ease-out, color 0.4s ease-out;
+	}
+	.login.dia {
+		--fg: #000;
+		--fg-soft: rgb(0 0 0 / 0.82);
+		--fg-line: rgb(0 0 0 / 0.85);
+		--btn: #000;
+		--btn-fg: #fff;
+		--btn-hover: #ff0006;
+		--btn-hover-fg: #fff;
+		background: #cfcfcf;
 	}
 	.bg {
 		position: fixed;
@@ -89,12 +115,20 @@
 	.bg.on {
 		opacity: 1;
 	}
+	.dayimg {
+		object-position: center 40%;
+	}
 	/* sombra suave para o texto ficar legível em cima da foto */
 	.shade {
 		position: fixed;
 		inset: 0;
 		background: linear-gradient(90deg, rgb(0 0 0 / 0.55) 0%, rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0) 70%),
 			linear-gradient(0deg, rgb(0 0 0 / 0.5) 0%, rgb(0 0 0 / 0) 35%);
+		transition: opacity 0.6s ease-out;
+	}
+	/* de dia a foto já é clara: sem a sombra */
+	.dia .shade {
+		opacity: 0;
 	}
 	.content {
 		position: relative;
@@ -117,16 +151,16 @@
 		margin: 0;
 		padding: 0 0 3px;
 		background: none;
-		color: rgb(255 255 255 / 0.7);
+		color: var(--fg-soft);
 		border-bottom: 2px solid transparent;
 	}
 	.modo button.on {
-		color: #fff;
+		color: var(--fg);
 		border-bottom-color: #ff0006;
 	}
 	.modo button:not(:disabled):hover {
 		background: none;
-		color: #fff;
+		color: var(--fg);
 	}
 	form {
 		align-self: center;
@@ -136,17 +170,17 @@
 	}
 	label {
 		font-size: var(--t-sm);
-		color: rgb(255 255 255 / 0.8);
+		color: var(--fg-soft);
 		margin-top: 12px;
 	}
 	input {
 		width: 100%;
 		padding: 10px 0;
 		border: 0;
-		border-bottom: 1px solid rgb(255 255 255 / 0.85);
+		border-bottom: 1px solid var(--fg-line);
 		border-radius: 0;
 		background: transparent;
-		color: #fff;
+		color: var(--fg);
 		font-size: 16px;
 		outline: none;
 	}
@@ -156,17 +190,17 @@
 	}
 	input:-webkit-autofill,
 	input:-webkit-autofill:focus {
-		-webkit-text-fill-color: #fff;
+		-webkit-text-fill-color: var(--fg);
 		-webkit-box-shadow: 0 0 0 1000px transparent inset;
-		caret-color: #fff;
+		caret-color: var(--fg);
 	}
 	button {
 		justify-self: start;
 		margin-top: 22px;
 		padding: 11px 26px;
 		border: 0;
-		background: #ff0006;
-		color: #fff;
+		background: var(--btn);
+		color: var(--btn-fg);
 		font-size: var(--t-sm);
 		cursor: pointer;
 	}
@@ -174,9 +208,13 @@
 		opacity: 0.55;
 		cursor: default;
 	}
+	/* de dia o botão é preto: apagado ele fica cinza escuro, legível sobre o cinza e o vermelho */
+	.dia button:disabled {
+		opacity: 0.8;
+	}
 	button:not(:disabled):hover {
-		background: #fff;
-		color: #000;
+		background: var(--btn-hover);
+		color: var(--btn-hover-fg);
 	}
 	.err {
 		color: #fff;
@@ -186,19 +224,22 @@
 		justify-self: start;
 		margin-top: 10px;
 	}
-	/* --h: altura das duas palavras (o PYLE fica um pouco mais estreito) */
+	/* --h: altura das duas palavras (a mesma); a caixa tem a largura do PYLE, o mais largo,
+	   e o Πύλη fica centrado nele: a troca acontece no mesmo lugar, sem andar para o lado */
 	.wordmark {
-		--h: clamp(110px, 26vw, 300px);
+		--h: clamp(100px, 23vw, 280px);
 		height: var(--h);
 		width: calc(var(--h) * 270.19 / 126.47);
+		max-width: 100%;
 		margin-bottom: var(--gutter);
 		position: relative;
 	}
 	.wm {
 		position: absolute;
-		left: 0;
-		bottom: 0;
+		inset: 0;
 		display: flex;
+		justify-content: center;
+		align-items: center;
 		animation: troca 10s ease-in-out infinite;
 	}
 	.wm.el,

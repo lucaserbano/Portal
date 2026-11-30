@@ -1,6 +1,6 @@
 // Script do widget para o app Scriptable (iPhone). O token vai embutido.
 export function widgetScript(apiUrl: string, siteUrl: string) {
-	return `// πύλη, widget (app Scriptable)
+	return `// Πύλη, widget (app Scriptable)
 // Próximos 14 dias por dia: tarefas com prazo, etapas de roteiro e eventos da agenda.
 // O Scriptable só informa o formato do widget; o tamanho sai da tabela da Apple (pontos, tela de 440 de largura),
 // ajustado à largura da tela deste iPhone. Com isso: a foto sai na proporção certa e só entram as linhas que cabem.
@@ -62,8 +62,23 @@ let room = HPT - 2 * PAD - (tight ? 26 : 34) - (tight ? 0 : 14) - (FS + 6); // t
 // ---------- topo ----------
 const top = w.addStack();
 top.centerAlignContent();
-const t = top.addText("πύλη");
-t.font = Font.systemFont(tight ? 18 : 24); t.textColor = PINK;
+// wordmark desenhado (Πύλη com Π maiúsculo); sem conexão, o nome em texto
+let logo = null;
+try {
+  if (data.logo) {
+    const fm = FileManager.local(), lp = fm.joinPath(fm.cacheDirectory(), "pyle-widget-logo.png");
+    if (fm.fileExists(lp) && Date.now() - fm.modificationDate(lp).getTime() < 7 * 86400000) logo = fm.readImage(lp);
+    else { logo = await new Request(data.logo).loadImage(); fm.writeImage(lp, logo); }
+  }
+} catch (e) {}
+if (logo) {
+  const LH = tight ? 20 : 26;
+  const li = top.addImage(logo);
+  li.imageSize = new Size((LH * logo.size.width) / logo.size.height, LH);
+} else {
+  const t = top.addText("Πύλη");
+  t.font = Font.systemFont(tight ? 18 : 24); t.textColor = PINK;
+}
 top.addSpacer();
 const d = top.addText(new Date().toLocaleDateString("pt-BR", small ? { day: "numeric", month: "short" } : { weekday: "short", day: "numeric", month: "short" }));
 d.font = Font.systemFont(FS - 2); d.textColor = GREY;

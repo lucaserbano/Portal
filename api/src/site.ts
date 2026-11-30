@@ -37,11 +37,18 @@ siteImages.get('/site-images', async (c) => {
   return c.json({ photos });
 });
 
-// A foto da tela de login: a sala de luz com a cadeira (cosmos_470762718, tom já ajustado)
+// As fotos da tela de login: à noite, a sala de luz com a cadeira (cosmos_470762718, tom já ajustado);
+// de dia, a pyle-48 (cinza claro com a mancha vermelha)
 const LOGIN_PHOTO = 'pyle-23.webp';
+const LOGIN_PHOTO_DAY = 'pyle-48.webp';
 export const loginImage = new Hono<{ Bindings: Env }>();
 loginImage.get('/public/login-image', async (c) => {
-  const p = (await manifest(c.env)).find((x) => x.file === LOGIN_PHOTO);
-  if (!p) return c.json({ photo: null });
-  return c.json({ photo: { url: await siteUrl(c.env, new URL(c.req.url).origin, `site/${p.file}`), w: p.w, h: p.h } });
+  const [list, ver] = await Promise.all([manifest(c.env), siteVersions(c.env)]);
+  const o = new URL(c.req.url).origin;
+  const one = async (file: string) => {
+    const p = list.find((x) => x.file === file);
+    return p ? { url: await siteUrl(c.env, o, `site/${p.file}`, ver), w: p.w, h: p.h } : null;
+  };
+  const [photo, day] = await Promise.all([one(LOGIN_PHOTO), one(LOGIN_PHOTO_DAY)]);
+  return c.json({ photo, day });
 });

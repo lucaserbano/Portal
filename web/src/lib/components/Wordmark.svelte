@@ -5,7 +5,8 @@
 	import el from '#lib/assets/pyle-wordmark.svg';
 	import pt from '#lib/assets/pyle-wordmark-pt.svg';
 	let { height = '1em', lang = 'el' }: { height?: string; lang?: 'el' | 'pt' } = $props();
-	const W = { el: { src: el, ratio: 270.19 / 126.47, label: 'Πύλη' }, pt: { src: pt, ratio: 272.37 / 141.8, label: 'Pyle' } };
+	// proporções = viewBox de cada arquivo (Πύλη 272.37 × 141.8; PYLE 270.19 × 126.47)
+	const W = { el: { src: el, ratio: 272.37 / 141.8, label: 'Πύλη' }, pt: { src: pt, ratio: 270.19 / 126.47, label: 'Pyle' } };
 	let w = $derived(W[lang]);
 </script>
 

@@ -87,6 +87,8 @@ widgetPublic.get('/widget', async (c) => {
     agenda,
     // foto do fundo (a mesma do login: pyle-23 = cosmos_470762718, tom ajustado)
     bg: await siteUrl(c.env, new URL(c.req.url).origin, 'site/pyle-23.webp'),
+    // wordmark Πύλη (Π maiúsculo) em vermelho, PNG transparente: o Scriptable não desenha SVG
+    logo: await siteUrl(c.env, new URL(c.req.url).origin, 'site/pyle-wordmark-red.png'),
     // formato antigo (widgets que ainda não foram atualizados)
     late: rows.filter((r) => r.due_at < now()).map(item),
     today: rows.filter((r) => r.due_at >= now() && r.due_at < t0 + 86400).map(item),

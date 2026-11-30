@@ -169,9 +169,20 @@
 			transparent
 		);
 	}
+	/* no celular o menu ocupa duas linhas: fica todo sobre o véu liso (nada do degradê atrás das letras),
+	   e o véu só se desfaz abaixo dele */
 	@media (max-width: 720px) {
 		.topo {
-			height: 300px;
+			--menu: calc(max(18px, env(safe-area-inset-top, 0px) + 14px) + 92px);
+			height: calc(var(--menu) + 220px);
+			background: linear-gradient(
+				180deg,
+				var(--white) 0,
+				var(--white) var(--menu),
+				color-mix(in srgb, var(--white) 70%, transparent) calc(var(--menu) + 50px),
+				color-mix(in srgb, var(--white) 30%, transparent) calc(var(--menu) + 130px),
+				transparent
+			);
 		}
 	}
 	/* camada que acompanha o mouse (desliza devagar até a posição) */
