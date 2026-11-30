@@ -4,12 +4,14 @@
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api.ts';
 	import { fmtShort, plural } from '#lib/model.ts';
+	import { formTemplates, type FormTemplate } from '#lib/formTemplates.ts';
 
 	type FormRow = { id: string; slug: string; title: string; open: number; total: number; unread: number; last_at: number | null };
 
 	let list = $state<FormRow[] | null>(null);
 	let error = $state('');
-	let mode = $state<null | 'new' | 'google'>(null);
+	let mode = $state<null | 'new' | 'google' | 'model'>(null);
+	const templates = formTemplates();
 	let title = $state('');
 	let gurl = $state('');
 	let busy = $state(false);
@@ -23,6 +25,23 @@
 		busy = true;
 		try {
 			const { id } = await api<{ id: string }>('/forms', { method: 'POST', body: JSON.stringify({ title }) });
+			goto(resolve('/formularios/[id]', { id }));
+		} catch (err) {
+			error = (err as Error).message;
+			busy = false;
+		}
+	}
+
+	// Modelo: cria o formulário e já grava perguntas, descrição e mensagem final
+	async function fromTemplate(t: FormTemplate) {
+		busy = true;
+		error = '';
+		try {
+			const { id } = await api<{ id: string }>('/forms', { method: 'POST', body: JSON.stringify({ title: t.title }) });
+			await api(`/forms/${id}`, {
+				method: 'PATCH',
+				body: JSON.stringify({ description: t.description, thanks: t.thanks, fields: t.fields, title_field: t.titleField ?? null })
+			});
 			goto(resolve('/formularios/[id]', { id }));
 		} catch (err) {
 			error = (err as Error).message;
@@ -54,6 +73,7 @@
 	<h1 class="title-xl ttl">Formulários</h1>
 	<div class="acts">
 		<button class="btn primary-b" onclick={() => (mode = mode === 'new' ? null : 'new')}>+ novo formulário</button>
+		<button class="btn" onclick={() => (mode = mode === 'model' ? null : 'model')}>usar modelo</button>
 		<button class="btn" onclick={() => (mode = mode === 'google' ? null : 'google')}>importar do Google Forms</button>
 	</div>
 </section>
@@ -77,6 +97,19 @@
 			<button class="btn primary-b" disabled={busy || !gurl.trim()}>{busy ? 'lendo…' : 'importar'}</button>
 		</div>
 	</form>
+{:else if mode === 'model'}
+	<div class="box panel col">
+		<p class="label">Escolha um modelo. Ele vira um formulário novo, que você pode editar à vontade antes de mandar.</p>
+		{#each templates as t (t.key)}
+			<div class="model">
+				<div>
+					<p class="t">{t.title}</p>
+					<p class="meta">{t.summary} {plural(t.fields.filter((f) => f.type !== 'section').length, 'pergunta')}.</p>
+				</div>
+				<button class="btn primary-b" disabled={busy} onclick={() => fromTemplate(t)}>{busy ? 'criando…' : 'criar'}</button>
+			</div>
+		{/each}
+	</div>
 {/if}
 
 {#if error}<p class="err">{error}</p>{/if}
@@ -134,6 +167,21 @@
 	}
 	.panel.col {
 		display: grid;
+	}
+	.model {
+		display: flex;
+		gap: 12px;
+		align-items: center;
+		justify-content: space-between;
+		border-top: var(--rule-soft);
+		padding-top: 10px;
+	}
+	.model .t {
+		margin: 0 0 2px;
+		font-weight: 500;
+	}
+	.model .meta {
+		margin: 0;
 	}
 	.row {
 		display: flex;

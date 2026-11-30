@@ -36,6 +36,11 @@
 		const cur = (values[id] as string[]) ?? [];
 		values[id] = on ? [...cur, opt] : cur.filter((x) => x !== opt);
 	}
+	// numeração só das perguntas: títulos de seção não contam
+	const numbers = $derived.by(() => {
+		let n = 0;
+		return fields.map((f) => (f.type === 'section' ? 0 : ++n));
+	});
 	const range = (f: Field) => Array.from({ length: (f.max ?? 5) - (f.min ?? 1) + 1 }, (_, i) => (f.min ?? 1) + i);
 </script>
 
@@ -49,7 +54,7 @@
 		{:else}
 			<div class="q">
 				<label class="ql" for="q-{f.id}">
-					<span class="n meta">{String(i + 1).padStart(2, '0')}</span>
+					<span class="n meta">{String(numbers[i]).padStart(2, '0')}</span>
 					<span>{f.label || 'pergunta sem título'}{#if f.required}<b class="req" title="obrigatória"> *</b>{/if}</span>
 				</label>
 				{#if f.help}<p class="help">{f.help}</p>{/if}
