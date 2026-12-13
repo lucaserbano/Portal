@@ -1,4 +1,6 @@
-// Aprovação pelo cliente: temas do mês e posts prontos (link secreto /a/<token>, sem login)
+// Aprovação pelo cliente (link secreto /a/<token>, sem login). Um pedido junta, sem separar por mês:
+//   tema  = ainda sem roteiro: o cliente aprova a ideia antes de escrever
+//   post  = tema com roteiro: o cliente aprova o post pronto (capa, imagens, legenda)
 import { Hono } from 'hono';
 import type { Env } from './index';
 import { brandOf, signedUrl } from './files';
@@ -11,11 +13,13 @@ const newId = (p: string) => `${p}_${crypto.randomUUID().replace(/-/g, '').slice
 const token = () => crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 8);
 type Row = Record<string, any>;
 type Answer = { ok: boolean; note: string };
-const KINDS = ['temas', 'posts'];
+type Snap = { id: string; title: string; kind?: 'tema' | 'post' };
+/** Tipo do item (pedidos antigos tinham um tipo só para o pedido inteiro) */
+const itemKind = (a: Row, x: Snap) => x.kind ?? (a.kind === 'posts' ? 'post' : 'tema');
 
 /** Os itens como estão agora (título, formato, data, capa, legenda e imagens do roteiro) */
 async function liveItems(env: Env, origin: string, a: Row) {
-  const snap: { id: string; title: string }[] = JSON.parse(a.items_json || '[]');
+  const snap: Snap[] = JSON.parse(a.items_json || '[]');
   if (!snap.length) return [];
   const ids = snap.map((x) => x.id);
   const q = ids.map(() => '?').join(',');
@@ -33,11 +37,14 @@ async function liveItems(env: Env, origin: string, a: Row) {
   return Promise.all(
     snap.map(async (x) => {
       const t = themes.get(x.id);
-      if (!t) return { id: x.id, title: x.title, gone: true };
+      const kind = itemKind(a, x);
+      if (!t) return { id: x.id, title: x.title, kind, gone: true };
       const s = scripts.get(x.id);
-      const images = a.kind === 'posts' && s ? await Promise.all(imgs.filter((i) => i.script_id === s.id).map(async (i) => ({ url: await signedUrl(env, origin, i.r2_key), caption: i.caption }))) : [];
+      const post = kind === 'post';
+      const images = post && s ? await Promise.all(imgs.filter((i) => i.script_id === s.id).map(async (i) => ({ url: await signedUrl(env, origin, i.r2_key), caption: i.caption }))) : [];
       return {
         id: t.id,
+        kind,
         title: t.title,
         format: t.format,
         pillar: t.pillar,
@@ -45,8 +52,8 @@ async function liveItems(env: Env, origin: string, a: Row) {
         publish_at: t.publish_at,
         status: t.status,
         cover: t.cover_key ? await signedUrl(env, origin, t.cover_key) : null,
-        caption: a.kind === 'posts' ? (s?.caption ?? '') : '',
-        hashtags: a.kind === 'posts' ? (s?.hashtags ?? '') : '',
+        caption: post ? (s?.caption ?? '') : '',
+        hashtags: post ? (s?.hashtags ?? '') : '',
         images,
       };
     }),
@@ -54,7 +61,7 @@ async function liveItems(env: Env, origin: string, a: Row) {
 }
 
 const summary = (a: Row) => {
-  const items = JSON.parse(a.items_json || '[]') as unknown[];
+  const items = (JSON.parse(a.items_json || '[]') as Snap[]).map((x) => ({ ...x, kind: itemKind(a, x) }));
   const r = a.response_json ? (JSON.parse(a.response_json) as { items: Record<string, Answer>; general?: string }) : null;
   const answers = r ? Object.values(r.items) : [];
   return {
@@ -83,30 +90,36 @@ approvals.get('/clients/:id/approvals', async (c) => {
   return c.json({ approvals: rows.map((a) => ({ ...summary(a), url: `${c.env.SITE_URL}/a/${a.token}` })), email_ready: mailReady(c.env) });
 });
 
-// { kind, title, intro?, theme_ids: [] }
+// { title?, intro?, theme_ids: [] } — cada tema entra como "tema" (sem roteiro) ou "post" (com roteiro)
 approvals.post('/clients/:id/approvals', async (c) => {
   const cid = c.req.param('id');
   const b = await c.req.json<Row>();
-  if (!KINDS.includes(b.kind)) return c.json({ error: 'Tipo inválido.' }, 400);
-  const ids: string[] = Array.isArray(b.theme_ids) ? b.theme_ids.map(String).slice(0, 100) : [];
+  const ids: string[] = Array.isArray(b.theme_ids) ? b.theme_ids.map(String).slice(0, 150) : [];
   if (!ids.length) return c.json({ error: 'Escolha pelo menos um item.' }, 400);
+  const q = ids.map(() => '?').join(',');
   const rows = (
-    await c.env.DB.prepare(`SELECT id, title, publish_at FROM themes WHERE client_id = ? AND id IN (${ids.map(() => '?').join(',')})`).bind(cid, ...ids).all<Row>()
+    await c.env.DB.prepare(
+      `SELECT t.id, t.title, t.publish_at, EXISTS (SELECT 1 FROM scripts s WHERE s.theme_id = t.id) AS has_script
+       FROM themes t WHERE t.client_id = ? AND t.id IN (${q})`,
+    )
+      .bind(cid, ...ids)
+      .all<Row>()
   ).results;
   if (!rows.length) return c.json({ error: 'Itens não encontrados.' }, 400);
-  // ordem: por data de publicação, depois a ordem escolhida
-  rows.sort((x, y) => (x.publish_at ?? 9e12) - (y.publish_at ?? 9e12) || ids.indexOf(x.id) - ids.indexOf(y.id));
+  // ordem: posts prontos primeiro, depois temas; dentro de cada grupo, pela data de publicação
+  rows.sort((x, y) => y.has_script - x.has_script || (x.publish_at ?? 9e12) - (y.publish_at ?? 9e12) || ids.indexOf(x.id) - ids.indexOf(y.id));
   const id = newId('ap');
   const tk = token();
+  const dia = new Date(now() * 1000 - 3 * 3600e3).toISOString().slice(0, 10).split('-').reverse().join('/');
   await c.env.DB.prepare('INSERT INTO approvals (id, client_id, token, kind, title, intro, items_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(
       id,
       cid,
       tk,
-      b.kind,
-      String(b.title ?? '').trim().slice(0, 200) || (b.kind === 'posts' ? 'Posts para aprovar' : 'Temas para aprovar'),
+      'misto',
+      String(b.title ?? '').trim().slice(0, 200) || `Para aprovar (${dia})`,
       String(b.intro ?? '').slice(0, 2000),
-      JSON.stringify(rows.map((r) => ({ id: r.id, title: r.title }))),
+      JSON.stringify(rows.map((r) => ({ id: r.id, title: r.title, kind: r.has_script ? 'post' : 'tema' }))),
       now(),
     )
     .run();
@@ -152,7 +165,8 @@ publicApprovals.get('/public/a/:token', async (c) => {
   const origin = new URL(c.req.url).origin;
   const cl = await c.env.DB.prepare('SELECT * FROM clients WHERE id = ?').bind(a.client_id).first<Row>();
   let feed: { profile: unknown; handle: string; posts: unknown[] } | null = null;
-  if (a.kind === 'posts') {
+  const snapAll: Snap[] = JSON.parse(a.items_json || '[]');
+  if (snapAll.some((x) => itemKind(a, x) === 'post')) {
     // prévia do feed: os posts com data do cliente (os desta aprovação aparecem no lugar deles)
     const ps = (
       await c.env.DB.prepare("SELECT id, title, format, status, publish_at, cover_key FROM themes WHERE client_id = ? AND publish_at IS NOT NULL AND status != 'descartado'")
@@ -191,7 +205,8 @@ publicApprovals.post('/public/a/:token', async (c) => {
   const recent = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM approval_sends WHERE approval_id = ? AND ip_hash = ? AND at > ?').bind(a.id, ip, now() - 3600).first<{ n: number }>();
   if ((recent?.n ?? 0) >= 10) return c.json({ error: 'Muitos envios seguidos. Tente de novo mais tarde.' }, 429);
 
-  const snap: { id: string; title: string }[] = JSON.parse(a.items_json || '[]');
+  const snap: Snap[] = JSON.parse(a.items_json || '[]');
+  const kindOf = new Map(snap.map((x) => [x.id, itemKind(a, x)]));
   const items: Record<string, Answer> = {};
   for (const x of snap) {
     const v = b.items?.[x.id] ?? {};
@@ -206,11 +221,11 @@ publicApprovals.post('/public/a/:token', async (c) => {
   for (const [id, v] of Object.entries(items)) {
     stmts.push(
       c.env.DB.prepare('UPDATE themes SET client_ok = ?, client_note = ?, client_at = ?, client_kind = ?, updated_at = ? WHERE id = ? AND client_id = ?').bind(
-        v.ok ? 1 : 0, v.note, t, a.kind, t, id, a.client_id,
+        v.ok ? 1 : 0, v.note, t, kindOf.get(id) === 'post' ? 'posts' : 'temas', t, id, a.client_id,
       ),
     );
     // tema aprovado pelo cliente: a ideia passa a "aprovado" (o roteiro, se houver, acompanha)
-    if (a.kind === 'temas' && v.ok) {
+    if (kindOf.get(id) === 'tema' && v.ok) {
       stmts.push(c.env.DB.prepare("UPDATE themes SET status = 'aprovado' WHERE id = ? AND client_id = ? AND status = 'ideia'").bind(id, a.client_id));
       stmts.push(c.env.DB.prepare("UPDATE scripts SET status = 'aprovado' WHERE theme_id = ? AND status = 'ideia'").bind(id));
     }
@@ -221,7 +236,7 @@ publicApprovals.post('/public/a/:token', async (c) => {
   const ok = Object.values(items).filter((x) => x.ok).length;
   const lines = snap.map((x) => {
     const v = items[x.id];
-    return `${v.ok ? '✓' : '·'} ${x.title}${v.note.trim() ? `\n   ajuste: ${v.note.trim()}` : ''}`;
+    return `${v.ok ? '✓' : '·'} ${itemKind(a, x) === 'post' ? '[post] ' : '[tema] '}${x.title}${v.note.trim() ? `\n   ajuste: ${v.note.trim()}` : ''}`;
   });
   const text =
     `${a.client} respondeu “${a.title}”: ${ok} de ${snap.length} aprovados.\n\n${lines.join('\n')}` +

@@ -185,7 +185,26 @@
 	// ---------- Roteiros ----------
 	let tplId = $state('');
 	let scriptFilter = $state<string>('abertos');
-	const shownScripts = $derived(scripts.filter((s) => byStatus(s.status, scriptFilter)));
+	// data de postagem do roteiro = a do tema dele (a mesma do calendário)
+	const pubOf = (s: Script) => themes.find((t) => t.id === s.theme_id)?.publish_at ?? null;
+	// ordem: próximas postagens primeiro (a mais próxima no topo), depois sem data, depois as que já passaram
+	const shownScripts = $derived.by(() => {
+		const today = new Date().setHours(0, 0, 0, 0) / 1000;
+		const rank = (s: Script) => {
+			const p = pubOf(s);
+			return p === null ? 1 : p >= today ? 0 : 2;
+		};
+		return scripts
+			.filter((s) => byStatus(s.status, scriptFilter))
+			.sort((a, b) => {
+				const ra = rank(a);
+				const rb = rank(b);
+				if (ra !== rb) return ra - rb;
+				if (ra === 0) return pubOf(a)! - pubOf(b)!;
+				if (ra === 2) return pubOf(b)! - pubOf(a)!;
+				return b.updated_at - a.updated_at;
+			});
+	});
 	async function newScript(theme?: Theme) {
 		const { id } = await api<{ id: string }>(`/clients/${cid}/scripts`, {
 			method: 'POST',
@@ -477,7 +496,7 @@
 			</section>
 		{/if}
 	{:else if tab === 'aprovacoes'}
-		<ApprovalsTab {cid} {themes} onsay={say} onchange={load} />
+		<ApprovalsTab {cid} {themes} scripted={scripts.map((x) => x.theme_id).filter((x): x is string => !!x)} onsay={say} />
 	{:else if tab === 'roteiros'}
 		<div class="add">
 			<select bind:value={tplId} aria-label="Modelo">
@@ -500,6 +519,7 @@
 						<span class="tt">{s.title}</span>
 						{#if themeTitle(s.theme_id) && themeTitle(s.theme_id) !== s.title}<span class="meta">tema: {themeTitle(s.theme_id)}</span>{/if}
 						<span class="ex">{s.excerpt}</span>
+						<span class="pub" class:none={!pubOf(s)}>{pubOf(s) ? `postagem: ${new Date(pubOf(s)! * 1000).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '')}, ${new Date(pubOf(s)! * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'sem data de postagem'}</span>
 						<span class="meta">editado {fmtShort(s.updated_at)}{s.images ? `, ${s.images} ${s.images === 1 ? 'imagem' : 'imagens'}` : ''}</span>
 					</button>
 				</li>
@@ -1006,6 +1026,15 @@
 		border-left: 3px solid var(--accent);
 		padding: 4px 0 4px 10px;
 		white-space: pre-wrap;
+	}
+	.scard .pub {
+		font-size: var(--t-sm);
+		font-weight: 700;
+		color: var(--fc, var(--black));
+	}
+	.scard .pub.none {
+		font-weight: 400;
+		color: var(--grey);
 	}
 	.igwrap {
 		display: grid;

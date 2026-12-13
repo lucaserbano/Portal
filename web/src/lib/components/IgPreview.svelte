@@ -47,6 +47,12 @@
 	const edit = $derived(!!cid);
 	const user = $derived(handle.replace(/^@/, '').trim() || 'perfil');
 	const grid = $derived(feedPosts(posts));
+	// stories não entram na grade do feed: aparecem como aro na foto e numa linha à parte
+	const stories = $derived(
+		posts
+			.filter((p) => p.format === 'stories' && p.publish_at && p.publish_at >= Date.now() / 1000 && p.status !== 'descartado')
+			.sort((a, b) => a.publish_at! - b.publish_at!)
+	);
 	const pinned = $derived(profile.pinned.map((url, i) => ({ url, i })).filter((p) => edit || p.url));
 	let busy = $state<string | null>(null);
 
@@ -114,7 +120,7 @@
 	<header class="top"><b>{user}</b></header>
 
 	<div class="who">
-		<button class="avatar" disabled={!edit} onclick={() => slotImage('avatar')} aria-label="Foto do perfil">
+		<button class="avatar" class:story={stories.length > 0} disabled={!edit} onclick={() => slotImage('avatar')} aria-label="Foto do perfil">
 			{#if profile.avatar}<img src={profile.avatar} alt="" />{:else}<span class="ph">{edit ? '+ foto' : ''}</span>{/if}
 			{#if busy === 'avatar'}<span class="busy">…</span>{/if}
 		</button>
@@ -166,6 +172,13 @@
 				</div>
 			{/if}
 		</div>
+	{/if}
+
+	{#if stories.length}
+		<p class="stories">
+			<b>{stories.length} {stories.length === 1 ? 'story agendado' : 'stories agendados'}</b> (não aparecem no feed):
+			{stories.slice(0, 6).map((p) => `${day(p.publish_at)} ${p.title}`).join(' · ')}{stories.length > 6 ? ' …' : ''}
+		</p>
 	{/if}
 
 	<nav class="ptabs" aria-hidden="true">
@@ -248,6 +261,20 @@
 	.avatar {
 		width: 86px;
 		height: 86px;
+	}
+	.avatar.story {
+		box-shadow:
+			0 0 0 2px var(--white),
+			0 0 0 4px #d62976;
+	}
+	.stories {
+		margin: 0;
+		padding: 0 14px 10px;
+		font-size: 12px;
+		color: var(--grey);
+	}
+	.stories b {
+		color: #d62976;
 	}
 	button:disabled {
 		cursor: default;

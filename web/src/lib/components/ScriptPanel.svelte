@@ -112,7 +112,8 @@
 			await api(`/scripts/${id}/events/${kind}`, { method: 'PUT', body: JSON.stringify({ start }) });
 			events[kind] = start;
 			delete drafts[kind];
-			say('na agenda ✓');
+			say(kind === 'publicar' ? 'no calendário ✓' : 'na agenda ✓');
+			onchange(); // a página do cliente recarrega (calendário editorial e prévia do feed)
 		} catch (e) {
 			say((e as Error).message);
 		} finally {
@@ -126,6 +127,7 @@
 			delete events[kind];
 			delete drafts[kind];
 			say('tirado da agenda');
+			onchange();
 		} catch (e) {
 			say((e as Error).message);
 		} finally {

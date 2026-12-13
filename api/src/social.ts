@@ -282,6 +282,19 @@ social.put('/scripts/:id/events/:kind', async (c) => {
     .bind(id)
     .first<Row>();
   if (!s) return c.json({ error: 'Roteiro não encontrado.' }, 404);
+  // roteiro criado sem tema: ganha um tema agora, para a publicação aparecer no calendário editorial e na prévia
+  if (kind === 'publicar' && !s.theme_id) {
+    const tid = newId('th');
+    const st = await c.env.DB.prepare('SELECT status FROM scripts WHERE id = ?').bind(id).first<Row>();
+    const max = await c.env.DB.prepare('SELECT COALESCE(MAX(position), 0) AS p FROM themes WHERE client_id = ?').bind(s.client_id).first<{ p: number }>();
+    await c.env.DB.batch([
+      c.env.DB.prepare('INSERT INTO themes (id, client_id, title, format, status, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(
+        tid, s.client_id, s.title, s.format, st?.status ?? 'roteirizado', (max?.p ?? 0) + 1, now(), now(),
+      ),
+      c.env.DB.prepare('UPDATE scripts SET theme_id = ? WHERE id = ?').bind(tid, id),
+    ]);
+    s.theme_id = tid;
+  }
   if (kind === 'publicar' && s.theme_id) {
     await c.env.DB.prepare('UPDATE themes SET publish_at = ?, updated_at = ? WHERE id = ?').bind(start, now(), s.theme_id).run();
     syncPostsLater(c);

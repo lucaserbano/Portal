@@ -9,6 +9,7 @@
 	type Item = {
 		id: string;
 		title: string;
+		kind: 'tema' | 'post';
 		gone?: boolean;
 		format?: string;
 		pillar?: string;
@@ -22,7 +23,7 @@
 	type Answer = { ok: boolean; note: string };
 	type Data = {
 		client: string;
-		kind: 'temas' | 'posts';
+		kind: string;
 		title: string;
 		intro: string;
 		closed: boolean;
@@ -56,6 +57,8 @@
 		.catch((e) => (error = e.message === 'Failed to fetch' ? 'Sem conexão. Tente recarregar.' : e.message));
 
 	const items = $derived(data?.items.filter((i) => !i.gone) ?? []);
+	const posts = $derived(items.filter((i) => i.kind === 'post'));
+	const temas = $derived(items.filter((i) => i.kind === 'tema'));
 	const okCount = $derived(Object.values(answers).filter((a) => a.ok).length);
 	const when = (t: number | null | undefined) =>
 		t ? new Date(t * 1000).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + new Date(t * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'sem data';
@@ -82,14 +85,54 @@
 	}
 </script>
 
+{#snippet item(it: Item, n: number)}
+	{@const a = answers[it.id]}
+	<li class="item" class:ok={a?.ok} style:--fc={formatColor(it.format ?? 'outro')}>
+		<div class="ihead">
+			<span class="num">{n + 1}</span>
+			<span class="fmt">{formatName(it.format ?? 'outro')}</span>
+			<span class="meta">{when(it.publish_at)}</span>
+		</div>
+		<h3 class="title-lg">{it.title}</h3>
+		{#if it.kind === 'tema'}
+			{#if it.notes}<p class="notes">{it.notes}</p>{/if}
+			{#if it.pillar}<p class="meta">linha editorial: {it.pillar}</p>{/if}
+		{:else}
+			{@const media = [...(it.cover ? [{ url: it.cover, caption: 'capa' }] : []), ...(it.images ?? [])]}
+			{#if media.length}
+				<div class="media">
+					{#each media as m, k (k)}
+						<a href={m.url} target="_blank" rel="noopener"><img src={m.url} alt={m.caption || `imagem ${k + 1}`} /></a>
+					{/each}
+				</div>
+			{/if}
+			{#if it.caption || it.hashtags}
+				<div class="caption">
+					{#if it.caption}<p>{it.caption}</p>{/if}
+					{#if it.hashtags}<p class="tags">{it.hashtags}</p>{/if}
+				</div>
+			{:else}
+				<p class="meta">Legenda ainda não escrita.</p>
+			{/if}
+		{/if}
+		{#if a}
+			<label class="okbox">
+				<input type="checkbox" bind:checked={a.ok} disabled={data?.closed} />
+				<span>{a.ok ? 'aprovado' : 'aprovar'}</span>
+			</label>
+			<textarea class="field" rows="2" placeholder="sugerir ajuste (opcional)" bind:value={a.note} disabled={data?.closed}></textarea>
+		{/if}
+	</li>
+{/snippet}
+
 <main class="pub">
 	{#if data}
 		<header>
 			{#if data.brand?.logo}<img class="logo" src={data.brand.logo} alt={data.client} />{/if}
-			<p class="meta">{data.client}, {data.kind === 'posts' ? 'aprovação de posts' : 'aprovação de temas'}</p>
+			<p class="meta">{data.client}, aprovação</p>
 			<h1 class="title-xl">{data.title}</h1>
 			<p class="lead">
-				{#if data.intro}{data.intro}{:else if data.kind === 'posts'}Confira cada post. Marque “aprovado” nos que podem ser publicados e escreva embaixo o que quer mudar nos outros. No fim, toque em “enviar”.{:else}Marque “aprovado” nos temas que podem seguir e sugira ajustes embaixo de cada um. No fim, toque em “enviar”.{/if}
+				{#if data.intro}{data.intro}{:else}Marque “aprovado” no que pode seguir e escreva embaixo de cada item o que quer mudar. No fim, toque em “enviar”.{/if}
 			</p>
 			{#if data.closed}<p class="closed">Esta aprovação foi encerrada. Você ainda pode ver, mas não enviar de novo.</p>{/if}
 		</header>
@@ -101,47 +144,24 @@
 			</section>
 		{/if}
 
-		<ol class="items">
-			{#each items as it, n (it.id)}
-				{@const a = answers[it.id]}
-				<li class="item" class:ok={a?.ok} style:--fc={formatColor(it.format ?? 'outro')}>
-					<div class="ihead">
-						<span class="num">{n + 1}</span>
-						<span class="fmt">{formatName(it.format ?? 'outro')}</span>
-						<span class="meta">{when(it.publish_at)}</span>
-					</div>
-					<h2 class="title-lg">{it.title}</h2>
-					{#if data.kind === 'temas'}
-						{#if it.notes}<p class="notes">{it.notes}</p>{/if}
-						{#if it.pillar}<p class="meta">linha editorial: {it.pillar}</p>{/if}
-					{:else}
-						{@const media = [...(it.cover ? [{ url: it.cover, caption: 'capa' }] : []), ...(it.images ?? [])]}
-						{#if media.length}
-							<div class="media">
-								{#each media as m, k (k)}
-									<a href={m.url} target="_blank" rel="noopener"><img src={m.url} alt={m.caption || `imagem ${k + 1}`} /></a>
-								{/each}
-							</div>
-						{/if}
-						{#if it.caption || it.hashtags}
-							<div class="caption">
-								{#if it.caption}<p>{it.caption}</p>{/if}
-								{#if it.hashtags}<p class="tags">{it.hashtags}</p>{/if}
-							</div>
-						{:else}
-							<p class="meta">Legenda ainda não escrita.</p>
-						{/if}
-					{/if}
-					{#if a}
-						<label class="okbox">
-							<input type="checkbox" bind:checked={a.ok} disabled={data.closed} />
-							<span>{a.ok ? 'aprovado' : 'aprovar'}</span>
-						</label>
-						<textarea class="field" rows="2" placeholder="sugerir ajuste (opcional)" bind:value={a.note} disabled={data.closed}></textarea>
-					{/if}
-				</li>
-			{/each}
-		</ol>
+		{#if posts.length}
+			<section class="group">
+				<h2 class="gtitle">Posts prontos <span class="meta">{posts.length}</span></h2>
+				<p class="meta">Capa, imagens e legenda de cada post. Aprove para publicar ou peça ajuste.</p>
+				<ol class="items">
+					{#each posts as it, n (it.id)}{@render item(it, n)}{/each}
+				</ol>
+			</section>
+		{/if}
+		{#if temas.length}
+			<section class="group">
+				<h2 class="gtitle">Temas <span class="meta">{temas.length}</span></h2>
+				<p class="meta">Ideias para os próximos conteúdos. Aprove as que podem virar roteiro ou sugira mudanças.</p>
+				<ol class="items">
+					{#each temas as it, n (it.id)}{@render item(it, n)}{/each}
+				</ol>
+			</section>
+		{/if}
 
 		{#if !data.closed}
 			<section class="end">
@@ -198,7 +218,18 @@
 		gap: 10px;
 		justify-items: start;
 	}
+	.group {
+		display: grid;
+		gap: 10px;
+	}
+	.gtitle {
+		font-size: var(--t-lg);
+		font-weight: 900;
+		border-bottom: var(--rule);
+		padding-bottom: 6px;
+	}
 	.items {
+		margin-top: 8px;
 		list-style: none;
 		margin: 0;
 		padding: 0;
