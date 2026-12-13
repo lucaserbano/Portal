@@ -5,7 +5,7 @@ import type { Env } from './index';
 const enc = new TextEncoder();
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
-async function hmac(env: Env, data: string) {
+export async function hmac(env: Env, data: string) {
   const key = await crypto.subtle.importKey('raw', enc.encode(env.FILE_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, [
     'sign',
   ]);

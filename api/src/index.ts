@@ -9,6 +9,7 @@ import { editorial } from './editorial';
 import { approvals, publicApprovals } from './approvals';
 import { finance } from './finance';
 import { mindmaps } from './mindmaps';
+import { meta, metaDaily, publicMeta } from './meta';
 import { forms, publicForms } from './forms';
 import { social } from './social';
 import { publicShare, share } from './share';
@@ -38,6 +39,9 @@ export interface Env {
   OAUTH_PROVIDER: OAuthHelpers;
   RESEND_API_KEY?: string;
   NOTIFY_EMAIL?: string;
+  META_TOKEN?: string;
+  /** só para testes locais: outra base da Graph API */
+  META_GRAPH?: string;
 }
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -106,6 +110,7 @@ app.get('/files/:key{.+}', async (c) => {
 app.route('/', publicForms);
 app.route('/', publicShare);
 app.route('/', publicApprovals);
+app.route('/', publicMeta);
 app.route('/', widgetPublic);
 app.route('/', loginImage);
 
@@ -161,6 +166,7 @@ api.route('/', editorial);
 api.route('/', approvals);
 api.route('/', finance);
 api.route('/', mindmaps);
+api.route('/', meta);
 api.route('/', share);
 api.route('/', widgetAdmin);
 api.route('/', siteImages);
@@ -203,5 +209,6 @@ export default {
     ctx.waitUntil(runBackup(env).then((r) => console.log('backup', JSON.stringify(r))));
     ctx.waitUntil(syncTasks(env, env.SITE_URL).then((r) => console.log('sync', JSON.stringify(r))).catch((e) => console.log('sync', String(e))));
     ctx.waitUntil(syncPosts(env, env.SITE_URL).then((r) => console.log('posts', JSON.stringify(r))).catch((e) => console.log('posts', String(e))));
+    ctx.waitUntil(metaDaily(env).then((r) => console.log('meta', JSON.stringify(r))).catch((e) => console.log('meta', String(e))));
   },
 } satisfies ExportedHandler<Env>;

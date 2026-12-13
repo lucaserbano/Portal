@@ -11,6 +11,7 @@
 	import EditorialCalendar from '#lib/components/EditorialCalendar.svelte';
 	import IgPreview, { type IgProfile } from '#lib/components/IgPreview.svelte';
 	import ApprovalsTab from '#lib/components/ApprovalsTab.svelte';
+	import MetaPanel from '#lib/components/MetaPanel.svelte';
 	import { fromInput, toInput } from '#lib/model.ts';
 	import { money, monthLabel, parseMoney } from '#lib/money.ts';
 
@@ -523,6 +524,7 @@
 				/>
 			</section>
 		{/if}
+		<MetaPanel {cid} onprofile={(p) => (instagram = p)} onsay={say} />
 	{:else if tab === 'aprovacoes'}
 		<ApprovalsTab {cid} {themes} scripted={scripts.map((x) => x.theme_id).filter((x): x is string => !!x)} onsay={say} />
 	{:else if tab === 'roteiros'}

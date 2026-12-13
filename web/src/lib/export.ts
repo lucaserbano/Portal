@@ -324,7 +324,7 @@ export type ScriptPdf = {
 };
 
 /** Imagem (qualquer formato que o navegador abra) → JPEG para o PDF */
-async function toJpeg(url: string) {
+async function toJpeg(url: string, bg = '#fff') {
 	const blob = await (await fetch(url)).blob();
 	const bmp = await createImageBitmap(blob);
 	const c = document.createElement('canvas');
@@ -332,7 +332,7 @@ async function toJpeg(url: string) {
 	c.width = Math.round(bmp.width * scale);
 	c.height = Math.round(bmp.height * scale);
 	const ctx = c.getContext('2d')!;
-	ctx.fillStyle = '#fff';
+	ctx.fillStyle = bg; // PNG transparente: fundo da página
 	ctx.fillRect(0, 0, c.width, c.height);
 	ctx.drawImage(bmp, 0, 0, c.width, c.height);
 	return { data: c.toDataURL('image/jpeg', 0.88), w: c.width, h: c.height };
@@ -349,6 +349,17 @@ async function fontB64(url: string) {
 	let bin = '';
 	for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
 	return btoa(bin);
+}
+
+/** Commissioner 400/700 (família "Commissioner") e 900 ("CommissionerBlack") no PDF */
+async function addFonts(doc: import('jspdf').jsPDF) {
+	const [f400, f700, f900] = await Promise.all([FONT_URLS[400], FONT_URLS[700], FONT_URLS[900]].map(fontB64));
+	doc.addFileToVFS('commissioner-400.ttf', f400);
+	doc.addFont('commissioner-400.ttf', 'Commissioner', 'normal');
+	doc.addFileToVFS('commissioner-700.ttf', f700);
+	doc.addFont('commissioner-700.ttf', 'Commissioner', 'bold');
+	doc.addFileToVFS('commissioner-900.ttf', f900);
+	doc.addFont('commissioner-900.ttf', 'CommissionerBlack', 'normal');
 }
 
 // marca-texto: <mark data-color="#…">…</mark> ou ==…== (sem cor: o amarelo do portal)
@@ -475,13 +486,7 @@ function richWriter(
 export async function scriptToPDF(sc: ScriptPdf) {
 	const { jsPDF } = await import('jspdf');
 	const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-	const [f400, f700, f900] = await Promise.all([FONT_URLS[400], FONT_URLS[700], FONT_URLS[900]].map(fontB64));
-	doc.addFileToVFS('commissioner-400.ttf', f400);
-	doc.addFont('commissioner-400.ttf', 'Commissioner', 'normal');
-	doc.addFileToVFS('commissioner-700.ttf', f700);
-	doc.addFont('commissioner-700.ttf', 'Commissioner', 'bold');
-	doc.addFileToVFS('commissioner-900.ttf', f900);
-	doc.addFont('commissioner-900.ttf', 'CommissionerBlack', 'normal');
+	await addFonts(doc);
 
 	const W = doc.internal.pageSize.getWidth();
 	const H = doc.internal.pageSize.getHeight();
@@ -698,4 +703,297 @@ export function parseMarkdown(md: string) {
 	}
 	for (const l of lists) for (const t of l.tasks) t.description_md = t.description_md.trim();
 	return lists.filter((l) => l.tasks.length || l.name !== 'Importados');
+}
+
+// ---------- relatório do cliente (métricas da Meta + posts + tarefas), com a marca do cliente ----------
+export async function reportToPDF(r: import('#lib/metrics.ts').Report) {
+	const M = await import('#lib/metrics.ts');
+	const { jsPDF } = await import('jspdf');
+	const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+	await addFonts(doc);
+	type RGB = [number, number, number];
+	const rgb = (hex: string | null | undefined, fb: RGB): RGB => {
+		let h = (hex ?? '').replace('#', '');
+		if (h.length === 3) h = [...h].map((c) => c + c).join('');
+		return /^[0-9a-f]{6}$/i.test(h) ? [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB : fb;
+	};
+	const TEXT = rgb(r.brand?.text, [0, 0, 0]);
+	const BG = rgb(r.brand?.bg, [255, 255, 255]);
+	const ACC = rgb(r.brand?.accent, PDF_RED);
+	const mix = (a: RGB, b: RGB, t: number) => a.map((v, i) => Math.round(v + (b[i] - v) * t)) as RGB;
+	const GREY = mix(TEXT, BG, 0.45);
+	const LINE = mix(TEXT, BG, 0.82);
+	const bgHex = '#' + BG.map((v) => v.toString(16).padStart(2, '0')).join('');
+
+	const W = doc.internal.pageSize.getWidth();
+	const H = doc.internal.pageSize.getHeight();
+	const Mg = 48;
+	const maxW = W - Mg * 2;
+	let y = Mg;
+	const paint = () => {
+		if (r.brand?.bg) {
+			doc.setFillColor(...BG);
+			doc.rect(0, 0, W, H, 'F');
+		}
+	};
+	paint();
+	const newPage = () => {
+		doc.addPage();
+		paint();
+		y = Mg;
+	};
+	const need = (h: number) => y + h > H - Mg && newPage();
+	const font = (w: 400 | 700 | 900, size: number, color: RGB = TEXT) => {
+		if (w === 900) doc.setFont('CommissionerBlack', 'normal');
+		else doc.setFont('Commissioner', w === 700 ? 'bold' : 'normal');
+		doc.setFontSize(size);
+		doc.setTextColor(...color);
+	};
+	const clean = (s: string) => bare(s).replace(/\s+/g, ' ').trim();
+	const rule = (color: RGB = LINE, w = 0.5) => {
+		doc.setDrawColor(...color);
+		doc.setLineWidth(w);
+		doc.line(Mg, y, W - Mg, y);
+	};
+	const section = (title: string, sub = '') => {
+		need(70);
+		y += 18;
+		font(700, 13);
+		doc.text(title, Mg, y);
+		if (sub) {
+			const tw = doc.getTextWidth(title);
+			font(400, 9, GREY);
+			doc.text(sub, Mg + tw + 10, y);
+		}
+		y += 8;
+		rule(TEXT, 0.8);
+		y += 14;
+	};
+
+	// ---- cabeçalho: logotipo, nome do cliente, período ----
+	if (r.brand?.logo) {
+		try {
+			const j = await toJpeg(r.brand.logo, bgHex);
+			const h = 46, w = Math.min(maxW * 0.5, (j.w / j.h) * h);
+			doc.addImage(j.data, 'JPEG', Mg, y, w, (j.h / j.w) * w);
+			y += (j.h / j.w) * w + 18;
+		} catch {}
+	}
+	font(400, 10, GREY);
+	doc.text('RELATÓRIO', Mg, y + 8);
+	y += 16;
+	font(900, 30);
+	doc.setCharSpace(-0.3);
+	const tl = doc.splitTextToSize(clean(r.client), maxW) as string[];
+	tl.forEach((l, i) => doc.text(l, Mg, y + 24 + i * 31));
+	doc.setCharSpace(0);
+	y += 24 + (tl.length - 1) * 31 + 20;
+	font(400, 11);
+	const sub = r.month ? M.monthName(r.month) : `${r.period.label} · últimos ${r.period.days} dias`;
+	doc.text(sub + (r.handle ? `   ${r.handle.startsWith('@') ? r.handle : '@' + r.handle}` : ''), Mg, y);
+	y += 14;
+	doc.setFillColor(...ACC);
+	doc.rect(Mg, y, 36, 4, 'F');
+	y += 10;
+
+	// ---- cartões de números (4 por linha) ----
+	const tiles = (list: import('#lib/metrics.ts').Tile[]) => {
+		const cols = 4, cw = maxW / cols, th = 54;
+		for (let i = 0; i < list.length; i += cols) {
+			need(th + 4);
+			list.slice(i, i + cols).forEach((t, k) => {
+				const x = Mg + k * cw;
+				doc.setDrawColor(...LINE);
+				doc.setLineWidth(0.5);
+				doc.line(x, y, x + cw - 8, y);
+				font(400, 8, GREY);
+				doc.text(t.label, x, y + 12);
+				font(400, 17);
+				doc.text(t.value, x, y + 32);
+				const d = t.delta ? `${t.delta.text} vs. anterior` : (t.note ?? '');
+				if (d) {
+					font(400, 8, GREY);
+					doc.text(d, x, y + 45);
+				}
+			});
+			y += th + 4;
+		}
+		font(400, 7.5, GREY);
+		doc.text('variação: comparada com o mesmo número de dias logo antes do período', Mg, y + 2);
+		y += 14;
+	};
+
+	// ---- gráfico simples de uma série ----
+	const chart = (title: string, pts: import('#lib/metrics.ts').Pt[], kind: 'line' | 'bar', fmt: (v: number) => string) => {
+		if (!pts.length) return;
+		const ch = 92;
+		need(ch + 30);
+		font(400, 8, GREY);
+		doc.text(title, Mg, y + 6);
+		y += 14;
+		const max = Math.max(1, ...pts.map((p) => p.v));
+		const e = 10 ** Math.floor(Math.log10(max));
+		const top = Math.ceil(max / e) * e;
+		const yv = (v: number) => y + ch - (v / top) * ch;
+		doc.setDrawColor(...LINE);
+		doc.setLineWidth(0.4);
+		doc.line(Mg, yv(top / 2), W - Mg, yv(top / 2));
+		doc.line(Mg, yv(top), W - Mg, yv(top));
+		font(400, 7, GREY);
+		doc.text(fmt(top), W - Mg, yv(top) - 3, { align: 'right' });
+		doc.text(fmt(top / 2), W - Mg, yv(top / 2) - 3, { align: 'right' });
+		const n = pts.length;
+		if (kind === 'bar') {
+			const step = maxW / n, bw = Math.max(0.8, step - 1.5);
+			doc.setFillColor(...ACC);
+			pts.forEach((p, i) => {
+				const h = (p.v / top) * ch;
+				if (h > 0) doc.rect(Mg + i * step + (step - bw) / 2, y + ch - h, bw, h, 'F');
+			});
+		} else {
+			const step = n > 1 ? maxW / (n - 1) : maxW;
+			doc.setDrawColor(...ACC);
+			doc.setLineWidth(1.6);
+			doc.setLineJoin('round');
+			for (let i = 1; i < n; i++) doc.line(Mg + (i - 1) * step, yv(pts[i - 1].v), Mg + i * step, yv(pts[i].v));
+		}
+		doc.setDrawColor(...TEXT);
+		doc.setLineWidth(0.6);
+		doc.line(Mg, y + ch, W - Mg, y + ch);
+		font(400, 7, GREY);
+		doc.text(M.dayLabel(pts[0].d), Mg, y + ch + 10);
+		doc.text(M.dayLabel(pts[n - 1].d), W - Mg, y + ch + 10, { align: 'right' });
+		y += ch + 24;
+	};
+
+	const m = r.metrics;
+	const ig = m?.ig && !m.ig.error ? m.ig : null;
+	const ads = m?.ads && !m.ads.error ? m.ads : null;
+
+	if (ig) {
+		section('Instagram', ig.username ? `@${ig.username}` : '');
+		tiles(M.igTiles(ig));
+		chart('alcance por dia', ig.series.reach, 'line', M.num);
+		if (ig.series.followers.length) chart('novos seguidores por dia', ig.series.followers, 'bar', M.num);
+		if (ig.top.length) {
+			need(90);
+			font(700, 10);
+			doc.text(`Posts com mais curtidas e comentários (${ig.posts} publicados no período)`, Mg, y);
+			y += 12;
+			for (const p of ig.top) {
+				const tw = 44, th = 55;
+				need(th + 10);
+				let img = false;
+				if (p.thumb) {
+					try {
+						const j = await toJpeg(p.thumb, bgHex);
+						const r2 = Math.max(tw / j.w, th / j.h);
+						// recorte central no formato 4:5
+						const c = document.createElement('canvas');
+						c.width = Math.round(tw / r2);
+						c.height = Math.round(th / r2);
+						const im = new Image();
+						im.src = j.data;
+						await im.decode();
+						c.getContext('2d')!.drawImage(im, (j.w - c.width) / 2, (j.h - c.height) / 2, c.width, c.height, 0, 0, c.width, c.height);
+						doc.addImage(c.toDataURL('image/jpeg', 0.85), 'JPEG', Mg, y, tw, th);
+						img = true;
+					} catch {}
+				}
+				if (!img) {
+					doc.setFillColor(...LINE);
+					doc.rect(Mg, y, tw, th, 'F');
+				}
+				const x = Mg + tw + 12, w = maxW - tw - 12;
+				font(400, 8, GREY);
+				doc.text(`${p.type} · ${new Date(p.timestamp).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`, x, y + 9);
+				font(400, 9.5);
+				const cap = (doc.splitTextToSize(clean(p.caption) || 'sem legenda', w) as string[]).slice(0, 2);
+				cap.forEach((l, i) => doc.text(l, x, y + 22 + i * 12));
+				font(400, 8.5, GREY);
+				const nums = [`${M.num(p.likes)} curtidas`, `${M.num(p.comments)} comentários`, p.saves !== null ? `${M.num(p.saves)} salvamentos` : '', p.shares !== null ? `${M.num(p.shares)} compartilhamentos` : '', p.reach !== null ? `alcance ${M.num(p.reach)}` : '']
+					.filter(Boolean)
+					.join('   ');
+				doc.text(nums, x, y + 50);
+				y += th + 10;
+			}
+		}
+	}
+
+	if (ads) {
+		section('Anúncios', ads.name);
+		tiles(M.adTiles(ads));
+		chart('investimento por dia', ads.series, 'bar', (v) => M.cash(v, ads.currency));
+		if (ads.campaigns.length) {
+			need(60);
+			const cols: [string, number, 'left' | 'right'][] = [['campanha', 0.36, 'left'], ['investido', 0.14, 'right'], ['resultados', 0.2, 'right'], ['custo/resultado', 0.16, 'right'], ['cliques', 0.14, 'right']];
+			const row = (cells: string[], head = false) => {
+				const lines = doc.splitTextToSize(cells[0], maxW * cols[0][1] - 8) as string[];
+				const h = Math.max(1, lines.length) * 11 + 8;
+				need(h);
+				let x = Mg;
+				cols.forEach(([, f, al], i) => {
+					font(head ? 400 : 400, head ? 8 : 9, head ? GREY : TEXT);
+					const cw = maxW * f;
+					if (i === 0) lines.forEach((l, k) => doc.text(l, x, y + 10 + k * 11));
+					else doc.text(cells[i], al === 'right' ? x + cw : x, y + 10, { align: al });
+					x += cw;
+				});
+				y += h;
+				doc.setDrawColor(...(head ? TEXT : LINE));
+				doc.setLineWidth(head ? 0.6 : 0.4);
+				doc.line(Mg, y - 3, W - Mg, y - 3);
+			};
+			row(cols.map((c) => c[0]), true);
+			for (const k of ads.campaigns)
+				row([clean(k.name), M.cash(k.spend, ads.currency), `${M.num(k.results)} ${k.result_label}`.trim(), k.results ? M.cash(k.spend / k.results, ads.currency) : '–', M.num(k.clicks)]);
+			y += 6;
+		}
+	}
+
+	// ---- posts do período (do calendário do portal) ----
+	if (r.posts.length) {
+		section('Posts do período', `${r.posts.length}`);
+		for (const p of r.posts) {
+			need(20);
+			font(400, 9, GREY);
+			doc.text(new Date(p.publish_at * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), Mg, y + 9);
+			const lines = doc.splitTextToSize(clean(p.title), maxW - 160) as string[];
+			font(400, 10);
+			lines.forEach((l, i) => doc.text(l, Mg + 44, y + 9 + i * 12));
+			font(400, 8.5, GREY);
+			doc.text(p.format === 'reels' ? 'Reels' : p.format === 'carrossel' ? 'Carrossel' : p.format === 'stories' ? 'Stories' : p.format === 'estatico' ? 'Post estático' : 'Outro', W - Mg, y + 9, { align: 'right' });
+			y += lines.length * 12 + 7;
+		}
+	}
+
+	// ---- tarefas concluídas (as que o cliente vê) ----
+	if (r.done.length) {
+		section('Entregas concluídas', `${r.done.length}`);
+		for (const t of r.done) {
+			const lines = doc.splitTextToSize(clean(t.title), maxW - 44) as string[];
+			need(lines.length * 12 + 7);
+			font(400, 9, GREY);
+			doc.text(new Date(t.done_at * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }), Mg, y + 9);
+			font(400, 10);
+			lines.forEach((l, i) => doc.text(l, Mg + 44, y + 9 + i * 12));
+			y += lines.length * 12 + 7;
+		}
+	}
+
+	if (!ig && !ads && !r.posts.length && !r.done.length) {
+		y += 30;
+		font(400, 11, GREY);
+		doc.text('Nada registrado neste período.', Mg, y);
+	}
+
+	// ---- rodapé ----
+	const pages = doc.getNumberOfPages();
+	for (let i = 1; i <= pages; i++) {
+		doc.setPage(i);
+		font(400, 7.5, GREY);
+		doc.text(`${clean(r.client)} · ${r.month ? M.monthName(r.month) : r.period.label}`, Mg, H - 26);
+		doc.text(`${i}/${pages}`, W - Mg, H - 26, { align: 'right' });
+	}
+	return doc.output('blob');
 }

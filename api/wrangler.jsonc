@@ -26,5 +26,5 @@
   },
   // Backup diário em .md às 06:00 UTC (03:00 em Brasília)
   "triggers": { "crons": ["0 6 * * *"] }
-  // Segredos (wrangler secret put): PASSWORD_HASH, GITHUB_TOKEN, FILE_KEY, ICLOUD_EMAIL, ICLOUD_APP_PASSWORD
+  // Segredos (wrangler secret put): PASSWORD_HASH, GITHUB_TOKEN, FILE_KEY, ICLOUD_EMAIL, ICLOUD_APP_PASSWORD, RESEND_API_KEY, NOTIFY_EMAIL, META_TOKEN
 }
