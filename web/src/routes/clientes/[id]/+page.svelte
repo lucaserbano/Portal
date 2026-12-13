@@ -412,10 +412,10 @@
 
 		<ul class="themes">
 			{#each shownThemes as t (t.id)}
-				<li class="theme" class:open={openTheme === t.id} class:off={t.status === 'descartado' || t.status === 'postado'} style:--fc={formatColor(t.format)}>
+				<li class="theme" class:open={openTheme === t.id} class:off={t.status === 'descartado' || t.status === 'postado'} data-f={t.format}>
 					<button class="trow" onclick={() => (openTheme = openTheme === t.id ? null : t.id)}>
 						<span class="tt">{t.title}</span>
-						<span class="meta"><b class="fname">{formatName(t.format)}</b>{t.pillar ? ` ${t.pillar}` : ''}{t.publish_at ? ` ${fmtShort(t.publish_at)}` : ''}</span>
+						<span class="meta"><b class="ftag">{formatName(t.format)}</b>{t.pillar ? ` ${t.pillar}` : ''}{t.publish_at ? ` ${fmtShort(t.publish_at)}` : ''}</span>
 						<span class="st meta st-{t.status}"
 							>{#if t.client_ok === 1}<b class="cok" title="aprovado pelo cliente">✓ cliente</b>{:else if t.client_note}<b class="cadj" title="o cliente pediu ajuste">ajuste</b>{/if}
 							{statusName(t.status)}</span
@@ -514,8 +514,8 @@
 		<ul class="scripts">
 			{#each shownScripts as s (s.id)}
 				<li>
-					<button class="scard" onclick={() => (openScript = s.id)} style:--fc={formatColor(s.format)}>
-						<span class="meta"><b class="fname">{formatName(s.format)}</b> <span class="st-{s.status}">{statusName(s.status)}</span></span>
+					<button class="scard" onclick={() => (openScript = s.id)} data-f={s.format}>
+						<span class="meta"><b class="ftag">{formatName(s.format)}</b> <span class="st-{s.status}">{statusName(s.status)}</span></span>
 						<span class="tt">{s.title}</span>
 						{#if themeTitle(s.theme_id) && themeTitle(s.theme_id) !== s.title}<span class="meta">tema: {themeTitle(s.theme_id)}</span>{/if}
 						<span class="ex">{s.excerpt}</span>
@@ -741,15 +741,6 @@
 	}
 	.theme {
 		border-bottom: var(--rule-soft);
-		border-left: 4px solid var(--fc, var(--grey));
-	}
-	.theme .trow,
-	.theme .tedit {
-		padding-left: 12px;
-	}
-	.fname {
-		font-weight: 600;
-		color: var(--fc, inherit);
 	}
 	.fsq {
 		display: inline-block;
@@ -882,7 +873,6 @@
 		text-align: left;
 		cursor: pointer;
 		min-height: 150px;
-		box-shadow: inset 0 4px 0 var(--fc, transparent);
 	}
 	.scard .tt {
 		font-size: var(--t-lg);
@@ -1030,7 +1020,6 @@
 	.scard .pub {
 		font-size: var(--t-sm);
 		font-weight: 700;
-		color: var(--fc, var(--black));
 	}
 	.scard .pub.none {
 		font-weight: 400;

@@ -7,15 +7,15 @@
 		['outro', 'Outro']
 	] as const;
 	export const formatName = (f: string) => FORMATS.find((x) => x[0] === f)?.[1] ?? f;
-	/** Uma cor por formato, para bater o olho e saber o tipo de postagem */
+	/** Uma cor por formato (tons da marca; as mesmas de [data-f] no app.css) */
 	export const FORMAT_COLOR: Record<string, string> = {
-		reels: '#2b6cff',
-		carrossel: '#1f9d55',
-		estatico: '#ff7a00',
-		stories: '#7c5cff',
-		outro: '#808080'
+		reels: '#ff0006',
+		carrossel: '#02d7a4',
+		estatico: '#9e1500',
+		stories: '#0b6e57',
+		outro: '#8e8582'
 	};
-	export const formatColor = (f: string) => FORMAT_COLOR[f] ?? '#808080';
+	export const formatColor = (f: string) => FORMAT_COLOR[f] ?? '#8e8582';
 	/** Os mesmos status para tema e roteiro */
 	export const STATUS = [
 		['ideia', 'ideia'],

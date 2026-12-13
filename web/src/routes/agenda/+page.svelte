@@ -747,7 +747,9 @@
 	}
 	/* publicação de cliente: fundo na cor do formato, para não confundir com evento */
 	.ev1.post {
-		background: color-mix(in srgb, var(--c) 18%, transparent);
+		box-shadow: none;
+		padding-left: 4px;
+		background: color-mix(in srgb, var(--c) 24%, transparent);
 		font-weight: 600;
 	}
 	.ev1.post.done {

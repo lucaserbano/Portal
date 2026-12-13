@@ -15,7 +15,7 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import { fmtShort } from '#lib/model.ts';
-	import { formatColor, formatName, statusName } from '#lib/components/ScriptPanel.svelte';
+	import { formatName, statusName } from '#lib/components/ScriptPanel.svelte';
 
 	type Answer = { ok: boolean; note: string };
 	type Approval = {
@@ -126,7 +126,7 @@
 
 {#snippet pick(t: ApTheme)}
 	<li>
-		<label class="cand" style:--fc={formatColor(t.format)}>
+		<label class="cand" data-f={t.format}>
 			<input type="checkbox" checked={picked.includes(t.id)} onchange={() => toggle(t.id)} />
 			{#if has.has(t.id)}
 				{#if t.cover}<img src={t.cover} alt="" />{:else}<i class="nocover" title="sem capa"></i>{/if}
@@ -135,7 +135,7 @@
 				>{t.title}
 				{#if !pending(t)}<b class="cok">✓ cliente</b>{:else if t.client_note}<b class="cadj">ajuste pedido</b>{/if}</span
 			>
-			<span class="meta"><b class="fname">{formatName(t.format)}</b> {t.publish_at ? fmtShort(t.publish_at) : 'sem data'}, {statusName(t.status)}</span>
+			<span class="meta"><b class="ftag">{formatName(t.format)}</b> {t.publish_at ? fmtShort(t.publish_at) : 'sem data'}, {statusName(t.status)}</span>
 		</label>
 	</li>
 {/snippet}
@@ -268,9 +268,8 @@
 		grid-template-columns: auto auto 1fr auto;
 		gap: 10px;
 		align-items: center;
-		padding: 7px 0 7px 8px;
+		padding: 7px 0;
 		border-bottom: var(--rule-soft);
-		border-left: 3px solid var(--fc);
 		cursor: pointer;
 		font-size: var(--t-sm);
 	}
@@ -286,10 +285,6 @@
 	}
 	.cand:not(:has(img, .nocover)) {
 		grid-template-columns: auto 1fr auto;
-	}
-	.fname {
-		color: var(--fc);
-		font-weight: 600;
 	}
 	.btn.dark {
 		background: var(--black);

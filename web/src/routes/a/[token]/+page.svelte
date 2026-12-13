@@ -2,7 +2,7 @@
 	// Página pública: o cliente aprova os temas do mês ou os posts prontos
 	import { page } from '$app/state';
 	import { applyBrand, type Brand } from '#lib/brand.ts';
-	import { formatColor, formatName } from '#lib/components/ScriptPanel.svelte';
+	import { formatName } from '#lib/components/ScriptPanel.svelte';
 	import IgPreview, { type IgProfile, type PreviewPost } from '#lib/components/IgPreview.svelte';
 
 	const API = import.meta.env.VITE_API_URL as string;
@@ -87,10 +87,10 @@
 
 {#snippet item(it: Item, n: number)}
 	{@const a = answers[it.id]}
-	<li class="item" class:ok={a?.ok} style:--fc={formatColor(it.format ?? 'outro')}>
+	<li class="item" class:ok={a?.ok} data-f={it.format ?? 'outro'}>
 		<div class="ihead">
 			<span class="num">{n + 1}</span>
-			<span class="fmt">{formatName(it.format ?? 'outro')}</span>
+			<b class="ftag">{formatName(it.format ?? 'outro')}</b>
 			<span class="meta">{when(it.publish_at)}</span>
 		</div>
 		<h3 class="title-lg">{it.title}</h3>
@@ -242,7 +242,7 @@
 		background: var(--q-bg, transparent);
 		color: var(--q-text, inherit);
 		padding: var(--q-pad, 0) var(--q-pad, 0) var(--q-pad, 18px);
-		border-top: 4px solid var(--fc);
+		border-top: var(--rule);
 		padding-top: 14px;
 		border-bottom: var(--rule-soft);
 	}
@@ -255,11 +255,6 @@
 	.num {
 		font-weight: 900;
 		font-variant-numeric: tabular-nums;
-	}
-	.fmt {
-		font-size: var(--t-sm);
-		font-weight: 700;
-		color: var(--fc);
 	}
 	.title-lg {
 		font-size: var(--t-lg);

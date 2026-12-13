@@ -17,7 +17,7 @@
 	import { api } from '#lib/api.ts';
 	import { fromInput, toInput } from '#lib/model.ts';
 	import { pickImage, shrink } from '#lib/image.ts';
-	import { FORMATS, STATUS, formatColor, formatName, statusName } from '#lib/components/ScriptPanel.svelte';
+	import { FORMATS, STATUS, formatName, statusName } from '#lib/components/ScriptPanel.svelte';
 
 	let {
 		themes,
@@ -131,7 +131,7 @@
 		class="post"
 		class:sel={selected === t.id}
 		class:done={t.status === 'postado'}
-		style:--fc={formatColor(t.format)}
+		data-f={t.format}
 		draggable="true"
 		ondragstart={(e) => ((dragging = t.id), e.dataTransfer?.setData('text/plain', t.id))}
 		ondragend={() => ((dragging = null), (over = null))}
@@ -145,7 +145,7 @@
 	>
 		{#if !compact && t.cover}<img src={t.cover} alt="" />{/if}
 		<span class="tm">{hm(t.publish_at!)}</span>
-		<span class="tt">{t.title}</span>
+		<span class="tt"><b class="ftag mini" title={formatName(t.format)}>{formatName(t.format)[0]}</b>{t.title}</span>
 	</button>
 {/snippet}
 
@@ -209,11 +209,11 @@
 						<li>
 							<h3 class="label">{g.d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
 							{#each g.ts as t (t.id)}
-								<button class="lrow" class:sel={selected === t.id} style:--fc={formatColor(t.format)} onclick={() => (selected = selected === t.id ? null : t.id)}>
+								<button class="lrow" class:sel={selected === t.id} data-f={t.format} onclick={() => (selected = selected === t.id ? null : t.id)}>
 									{#if t.cover}<img src={t.cover} alt="" />{:else}<i class="sq"></i>{/if}
 									<span class="meta">{hm(t.publish_at!)}</span>
 									<span class="tt">{t.title}</span>
-									<span class="meta"><b class="fname">{formatName(t.format)}</b> {statusName(t.status)}</span>
+									<span class="meta"><b class="ftag">{formatName(t.format)}</b> {statusName(t.status)}</span>
 								</button>
 							{/each}
 						</li>
@@ -224,7 +224,7 @@
 			{/if}
 
 			{#if sel}
-				<div class="panel" style:--fc={formatColor(sel.format)}>
+				<div class="panel" data-f={sel.format}>
 					<div class="ph">
 						<button class="cover" onclick={() => cover(sel)} aria-label="Capa do post">
 							{#if sel.cover}<img src={sel.cover} alt="" />{:else}<span>+ capa</span>{/if}
@@ -232,7 +232,7 @@
 						{#if sel.cover}<button class="link" onclick={() => removeCover(sel)}>tirar capa</button>{/if}
 					</div>
 					<div class="pf">
-						<p class="tt">{sel.title}</p>
+						<p class="tt"><b class="ftag">{formatName(sel.format)}</b> {sel.title}</p>
 						{#if sel.notes}<p class="meta notes">{sel.notes}</p>{/if}
 						{#if sel.client_ok === 1 || sel.client_note}
 							<p class="cresp"><b>{sel.client_ok === 1 ? '✓ aprovado pelo cliente' : 'o cliente pediu ajuste'}</b>{#if sel.client_note}: {sel.client_note}{/if}</p>
@@ -277,14 +277,14 @@
 						<button
 							class="u"
 							class:on={placing === t.id}
-							style:--fc={formatColor(t.format)}
+							data-f={t.format}
 							draggable="true"
 							ondragstart={(e) => ((dragging = t.id), e.dataTransfer?.setData('text/plain', t.id))}
 							ondragend={() => ((dragging = null), (over = null))}
 							onclick={() => (placing = placing === t.id ? null : t.id)}
 						>
 							<span class="tt">{t.title}</span>
-							<span class="meta"><b class="fname">{formatName(t.format)}</b> {statusName(t.status)}</span>
+							<span class="meta"><b class="ftag">{formatName(t.format)}</b> {statusName(t.status)}</span>
 						</button>
 					</li>
 				{/each}
@@ -296,14 +296,14 @@
 								<button
 									class="u idea"
 									class:on={placing === t.id}
-									style:--fc={formatColor(t.format)}
+									data-f={t.format}
 									draggable="true"
 									ondragstart={(e) => ((dragging = t.id), e.dataTransfer?.setData('text/plain', t.id))}
 									ondragend={() => ((dragging = null), (over = null))}
 									onclick={() => (placing = placing === t.id ? null : t.id)}
 								>
 									<span class="tt">{t.title}</span>
-									<span class="meta"><b class="fname">{formatName(t.format)}</b></span>
+									<span class="meta"><b class="ftag">{formatName(t.format)}</b></span>
 								</button>
 							</li>
 						{/each}
@@ -453,9 +453,8 @@
 		gap: 0 4px;
 		width: 100%;
 		text-align: left;
-		background: color-mix(in srgb, var(--fc) 14%, var(--white));
+		background: color-mix(in srgb, var(--fc) 22%, var(--white));
 		border: 0;
-		border-left: 3px solid var(--fc);
 		padding: 2px 4px;
 		font-size: 11px;
 		line-height: 1.2;
@@ -471,6 +470,12 @@
 		margin-bottom: 2px;
 		max-height: 70px;
 	}
+	.mini {
+		padding: 2px 3px 1px;
+		margin-right: 4px;
+		font-size: 9px;
+		letter-spacing: 0;
+	}
 	.post .tm {
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
@@ -482,7 +487,7 @@
 	}
 	.post.sel {
 		background: var(--fc);
-		color: #fff;
+		color: var(--fc-ink);
 	}
 	.post.done .tt {
 		text-decoration: line-through;
@@ -492,7 +497,6 @@
 		grid-template-columns: 120px 1fr;
 		gap: 14px;
 		border: var(--rule);
-		border-top: 4px solid var(--fc);
 		padding: 12px;
 		background: var(--white);
 	}
@@ -589,10 +593,6 @@
 		text-decoration: underline;
 		text-decoration-color: var(--accent);
 	}
-	.fname {
-		color: var(--fc);
-		font-weight: 600;
-	}
 	.side {
 		display: grid;
 		gap: 8px;
@@ -619,7 +619,6 @@
 		padding: 6px 8px;
 		background: var(--white);
 		border: var(--rule-soft);
-		border-left: 3px solid var(--fc);
 		cursor: grab;
 		color: var(--black);
 		font-size: var(--t-sm);

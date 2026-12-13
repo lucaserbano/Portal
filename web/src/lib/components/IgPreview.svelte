@@ -25,7 +25,7 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import { pickImage, shrink } from '#lib/image.ts';
-	import { formatColor, formatName } from '#lib/components/ScriptPanel.svelte';
+	import { formatName } from '#lib/components/ScriptPanel.svelte';
 
 	let {
 		profile = $bindable(),
@@ -200,7 +200,7 @@
 		{/each}
 		{#each grid as p (p.id)}
 			<div class="cell">
-				<button class="tile" disabled={!edit} onclick={() => cover(p)} style:--fc={formatColor(p.format)} aria-label="Capa de {p.title}">
+				<button class="tile" disabled={!edit} onclick={() => cover(p)} data-f={p.format} aria-label="Capa de {p.title}">
 					{#if p.cover}
 						<img src={p.cover} alt="" />
 					{:else}
@@ -439,7 +439,7 @@
 		padding: 8px;
 		text-align: left;
 		background: var(--fc);
-		color: #fff;
+		color: var(--fc-ink);
 		font-size: 12px;
 		line-height: 1.2;
 		overflow: hidden;
