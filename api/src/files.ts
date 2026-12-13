@@ -31,7 +31,11 @@ export async function usedBytes(env: Env) {
     `SELECT (SELECT COALESCE(SUM(size),0) FROM attachments WHERE kind = 'file')
           + (SELECT COALESCE(SUM(cover_size),0) FROM templates)
           + (SELECT COALESCE(SUM(size),0) FROM script_images)
-          + (SELECT COALESCE(SUM(brand_logo_size),0) FROM clients) AS n`,
+          + (SELECT COALESCE(SUM(brand_logo_size),0) FROM clients)
+          + (SELECT COALESCE(SUM(cover_size),0) FROM themes)
+          + (SELECT COALESCE(SUM(avatar_size),0) FROM ig_profiles)
+          + (SELECT COALESCE(SUM(json_extract(j.value, '$.size')),0) FROM ig_profiles g, json_each(g.pinned_json) j WHERE j.type = 'object')
+          + (SELECT COALESCE(SUM(json_extract(j.value, '$.size')),0) FROM ig_profiles g, json_each(g.highlights_json) j) AS n`,
   ).first<{ n: number }>();
   return r?.n ?? 0;
 }

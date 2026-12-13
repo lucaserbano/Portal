@@ -4,7 +4,8 @@ import { FAIL_WINDOW_S, MAX_FAILS, SESSION_DAYS, newToken, sha256, verifyPasswor
 import { runBackup } from './backup';
 import { agenda } from './agenda';
 import { boards } from './boards';
-import { syncTasks } from './caldav';
+import { syncPosts, syncTasks } from './caldav';
+import { editorial } from './editorial';
 import { forms, publicForms } from './forms';
 import { social } from './social';
 import { publicShare, share } from './share';
@@ -152,6 +153,7 @@ api.route('/', details);
 api.route('/', agenda);
 api.route('/', forms);
 api.route('/', social);
+api.route('/', editorial);
 api.route('/', share);
 api.route('/', widgetAdmin);
 api.route('/', siteImages);
@@ -193,5 +195,6 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runBackup(env).then((r) => console.log('backup', JSON.stringify(r))));
     ctx.waitUntil(syncTasks(env, env.SITE_URL).then((r) => console.log('sync', JSON.stringify(r))).catch((e) => console.log('sync', String(e))));
+    ctx.waitUntil(syncPosts(env, env.SITE_URL).then((r) => console.log('posts', JSON.stringify(r))).catch((e) => console.log('posts', String(e))));
   },
 } satisfies ExportedHandler<Env>;

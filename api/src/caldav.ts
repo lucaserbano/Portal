@@ -353,7 +353,7 @@ export async function listEvents(env: Env, from: number, to: number) {
     const cals = await calendars(env);
     const all = await Promise.all(cals.map((c) => query(env, c, from, to)));
     // as tarefas já aparecem como barras: não repete os espelhos delas
-    const events = all.flat().filter((e) => !e.uid.startsWith('pyle-task-'));
+    const events = all.flat().filter((e) => !e.uid.startsWith('pyle-task-') && !e.uid.startsWith('pyle-post-'));
     return { calendars: cals, events, error: null as string | null };
   } catch (e) {
     return { calendars: [] as Cal[], events: [] as CalEvent[], error: (e as Error).message };
@@ -463,6 +463,65 @@ export async function syncTasks(env: Env, site: string) {
     const r = await dav(env, 'DELETE', `${cal}${TASK_UID(id)}.ics`);
     if (r.ok || r.status === 404) {
       await env.DB.prepare('DELETE FROM task_sync WHERE task_id = ?').bind(id).run();
+      removed++;
+    }
+  }
+  return { put, removed, errors };
+}
+
+// ---------- Posts dos clientes (temas com data de publicação) → calendário πύλη ----------
+const POST_UID = (id: string) => `pyle-post-${id}`;
+const FORMAT_LABEL: Record<string, string> = { reels: 'Reels', carrossel: 'Carrossel', estatico: 'Post estático', stories: 'Stories', outro: 'Post' };
+
+function postIcs(p: Row, site: string) {
+  const ev: EventInput = {
+    title: `${p.status === 'postado' ? '✓ ' : ''}${p.client} › ${FORMAT_LABEL[p.format] ?? 'Post'}: ${p.title}`.slice(0, 300),
+    start: p.publish_at,
+    end: p.publish_at + 1800,
+    all_day: false,
+    notes: `Publicação do cliente ${p.client} (edite pelo portal).\n${site}/clientes/${p.client_id}?aba=calendario`,
+    remind_min: p.status === 'postado' ? null : 60,
+  };
+  return buildEvent(POST_UID(p.id), ev, [`URL:${site}/clientes/${p.client_id}?aba=calendario`]);
+}
+
+/** Igual a syncTasks, para os posts com data (descartados e clientes arquivados saem do calendário) */
+export async function syncPosts(env: Env, site: string) {
+  if (!configured(env)) return { skipped: true };
+  const cal = await pyleCalendar(env);
+  const posts = (
+    await env.DB.prepare(
+      `SELECT t.id, t.title, t.format, t.status, t.publish_at, t.client_id, c.name AS client
+       FROM themes t JOIN clients c ON c.id = t.client_id
+       WHERE t.publish_at IS NOT NULL AND t.status != 'descartado' AND c.archived = 0`,
+    ).all<Row>()
+  ).results;
+  const synced = new Map(
+    (await env.DB.prepare('SELECT theme_id, hash FROM post_sync').all<{ theme_id: string; hash: string }>()).results.map((r) => [r.theme_id, r.hash]),
+  );
+  let put = 0;
+  let removed = 0;
+  const errors: string[] = [];
+  for (const p of posts) {
+    const ics = postIcs(p, site);
+    const hash = await sha(ics.replace(/DTSTAMP:[^\r\n]+/, ''));
+    const was = synced.get(p.id);
+    synced.delete(p.id);
+    if (was === hash) continue;
+    const r = await dav(env, 'PUT', `${cal}${POST_UID(p.id)}.ics`, ics, { 'Content-Type': 'text/calendar; charset=utf-8' });
+    if (!r.ok) {
+      errors.push(`${p.title}: ${r.status}`);
+      continue;
+    }
+    await env.DB.prepare('INSERT INTO post_sync (theme_id, hash, synced_at) VALUES (?, ?, ?) ON CONFLICT(theme_id) DO UPDATE SET hash = excluded.hash, synced_at = excluded.synced_at')
+      .bind(p.id, hash, now())
+      .run();
+    put++;
+  }
+  for (const id of synced.keys()) {
+    const r = await dav(env, 'DELETE', `${cal}${POST_UID(id)}.ics`);
+    if (r.ok || r.status === 404) {
+      await env.DB.prepare('DELETE FROM post_sync WHERE theme_id = ?').bind(id).run();
       removed++;
     }
   }

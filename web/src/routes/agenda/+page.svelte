@@ -10,6 +10,9 @@
 	import { PRIORITY_LABEL, cardVars, labelVars, isLate, type Priority } from '#lib/model.ts';
 	import TaskPanel from '#lib/components/TaskPanel.svelte';
 	import EventPanel, { type Cal, type CalEvent } from '#lib/components/EventPanel.svelte';
+	import { formatColor, formatName } from '#lib/components/ScriptPanel.svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 
 	type AgTask = {
 		id: string;
@@ -24,6 +27,8 @@
 		people: string[];
 	};
 	type Named = { id: string; name: string };
+	/** Publicação de um cliente (tema com data, do calendário editorial) */
+	type AgPost = { id: string; title: string; format: string; status: string; publish_at: number; client_id: string; client: string };
 	type Data = {
 		tasks: AgTask[];
 		events: CalEvent[];
@@ -31,6 +36,8 @@
 		boards: Named[];
 		labels: (Named & { color: string })[];
 		people: Named[];
+		posts: AgPost[];
+		clients: Named[];
 		error: string | null;
 	};
 
@@ -66,8 +73,19 @@
 	let showFilters = $state(false);
 
 	// Filtros (lembrados neste aparelho). Vazio = tudo. Dentro do grupo: "ou"; entre grupos: "e".
-	type Filters = { boards: string[]; labels: string[]; prios: string[]; people: string[]; hiddenCals: string[]; done: boolean; tasks: boolean; events: boolean };
-	const F0: Filters = { boards: [], labels: [], prios: [], people: [], hiddenCals: [], done: true, tasks: true, events: true };
+	type Filters = {
+		boards: string[];
+		labels: string[];
+		prios: string[];
+		people: string[];
+		hiddenCals: string[];
+		clients: string[];
+		done: boolean;
+		tasks: boolean;
+		events: boolean;
+		posts: boolean;
+	};
+	const F0: Filters = { boards: [], labels: [], prios: [], people: [], hiddenCals: [], clients: [], done: true, tasks: true, events: true, posts: true };
 	let filters = $state<Filters>({ ...F0, ...JSON.parse(localStorage.getItem('pyle.agenda.filters') ?? '{}') });
 	$effect(() => {
 		localStorage.setItem('pyle.agenda.filters', JSON.stringify(filters));
@@ -76,9 +94,18 @@
 		localStorage.setItem('pyle.agenda.view', view);
 	});
 	const activeFilters = $derived(
-		filters.boards.length + filters.labels.length + filters.prios.length + filters.people.length + filters.hiddenCals.length + (filters.done ? 0 : 1) + (filters.tasks ? 0 : 1) + (filters.events ? 0 : 1)
+		filters.boards.length +
+			filters.labels.length +
+			filters.prios.length +
+			filters.people.length +
+			filters.hiddenCals.length +
+			filters.clients.length +
+			(filters.done ? 0 : 1) +
+			(filters.tasks ? 0 : 1) +
+			(filters.events ? 0 : 1) +
+			(filters.posts ? 0 : 1)
 	);
-	function toggleIn(key: 'boards' | 'labels' | 'prios' | 'people' | 'hiddenCals', v: string) {
+	function toggleIn(key: 'boards' | 'labels' | 'prios' | 'people' | 'hiddenCals' | 'clients', v: string) {
 		filters[key] = filters[key].includes(v) ? filters[key].filter((x) => x !== v) : [...filters[key], v];
 	}
 
@@ -138,6 +165,12 @@
 	// os filtros de quadro/label/prioridade/pessoa são das tarefas; eventos só somem pelo calendário
 	const events = $derived(data && filters.events ? data.events.filter((e) => !filters.hiddenCals.includes(e.cal)) : []);
 	const calOf = (href: string) => data?.calendars.find((c) => c.href === href);
+	// publicações: o filtro "clientes" escolhe de quais clientes (vazio = todos)
+	const posts = $derived(
+		data && filters.posts ? (data.posts ?? []).filter((p) => (!filters.clients.length || filters.clients.includes(p.client_id)) && (filters.done || p.status !== 'postado')) : []
+	);
+	const dayPosts = (d: Date) => posts.filter((p) => sameDay(new Date(p.publish_at * 1000), d));
+	const openPost = (p: AgPost) => goto(resolve('/clientes/[id]', { id: p.client_id }) + '?aba=calendario');
 
 	// ---------- Barras (tarefas e eventos de vários dias) ----------
 	type Span = { kind: 'task'; t: AgTask; s: number; e: number } | { kind: 'event'; ev: CalEvent; s: number; e: number };
@@ -196,7 +229,8 @@
 					return a <= d && b >= d;
 				})
 				.sort((a, b) => (a.due_at ?? 0) - (b.due_at ?? 0)),
-			events: events.filter((ev) => ev.start < e && ev.end > s).sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.start - b.start)
+			events: events.filter((ev) => ev.start < e && ev.end > s).sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.start - b.start),
+			posts: dayPosts(d)
 		};
 	}
 
@@ -269,8 +303,17 @@
 			<span class="label">mostrar</span>
 			<button class="chip" class:on={filters.tasks} onclick={() => (filters.tasks = !filters.tasks)}>tarefas</button>
 			<button class="chip" class:on={filters.events} onclick={() => (filters.events = !filters.events)}>eventos</button>
+			<button class="chip" class:on={filters.posts} onclick={() => (filters.posts = !filters.posts)}>publicações</button>
 			<button class="chip" class:on={filters.done} onclick={() => (filters.done = !filters.done)}>concluídas</button>
 		</div>
+		{#if data.clients?.length}
+			<div class="fgroup">
+				<span class="label">clientes</span>
+				{#each data.clients as c (c.id)}
+					<button class="chip" class:on={filters.clients.includes(c.id)} onclick={() => toggleIn('clients', c.id)}>{c.name}</button>
+				{/each}
+			</div>
+		{/if}
 		{#if data.calendars.length}
 			<div class="fgroup">
 				<span class="label">calendários</span>
@@ -348,6 +391,15 @@
 				</button>
 			</li>
 		{/each}
+		{#each items.posts as p (p.id)}
+			<li>
+				<button class="item" onclick={() => openPost(p)}>
+					<i class="sq post" style:background={formatColor(p.format)}></i>
+					<span class="meta time">publicar {hm(p.publish_at)}</span>
+					<span class="it" class:done={p.status === 'postado'}>{p.title}<span class="meta"> {p.client}, {formatName(p.format)}</span></span>
+				</button>
+			</li>
+		{/each}
 		{#each items.tasks as t (t.id)}
 			<li>
 				<button class="item" onclick={() => (openTask = t.id)}>
@@ -359,7 +411,7 @@
 				</button>
 			</li>
 		{/each}
-		{#if !items.events.length && !items.tasks.length}<li class="meta empty">nada marcado</li>{/if}
+		{#if !items.events.length && !items.tasks.length && !items.posts.length}<li class="meta empty">nada marcado</li>{/if}
 	</ul>
 {/snippet}
 
@@ -389,8 +441,15 @@
 			{#if view === 'mes'}
 				{#each week as d, i (d.getTime())}
 					{@const evs = dayEvents(d)}
-					{#if evs.length}
+					{@const ps = dayPosts(d)}
+					{#if evs.length || ps.length}
 						<div class="evs" style="grid-column: {i + 1}">
+							{#each ps.slice(0, 3) as p (p.id)}
+								<button class="ev1 post" class:done={p.status === 'postado'} style:--c={formatColor(p.format)} onclick={() => openPost(p)} title="{p.client}: {p.title} ({formatName(p.format)})">
+									<span class="t">{hShort(p.publish_at)}</span>{p.client.split(' ')[0]}: {p.title}
+								</button>
+							{/each}
+							{#if ps.length > 3}<button class="more meta" onclick={() => pick(d)}>+{ps.length - 3} posts</button>{/if}
 							{#each evs.slice(0, 3) as ev (ev.id)}
 								<button class="ev1" style:--c={calOf(ev.cal)?.color ?? 'var(--grey)'} onclick={() => (eventPanel = { event: ev, day: d })} title={ev.title}>
 									{#if !ev.all_day}<span class="t">{hShort(ev.start)}</span>{/if}{ev.title}
@@ -428,7 +487,7 @@
 {/if}
 
 <p class="meta foot" bind:this={footEl}>
-	As tarefas com data vão sozinhas para o calendário “πύλη” do iPhone, com aviso 1 h antes do prazo. Toque duas vezes num dia para criar um evento.
+	As tarefas com data e as publicações dos clientes vão sozinhas para o calendário “πύλη” do iPhone, com aviso 1 h antes. Toque duas vezes num dia para criar um evento.
 </p>
 <div class="fim" aria-hidden="true"></div>
 
@@ -685,6 +744,18 @@
 		margin-right: 4px;
 		font-family: var(--sans);
 		font-variant-numeric: tabular-nums;
+	}
+	/* publicação de cliente: fundo na cor do formato, para não confundir com evento */
+	.ev1.post {
+		background: color-mix(in srgb, var(--c) 18%, transparent);
+		font-weight: 600;
+	}
+	.ev1.post.done {
+		text-decoration: line-through;
+		font-weight: 400;
+	}
+	.sq.post {
+		transform: rotate(45deg) scale(0.85);
 	}
 	.more {
 		border: 0;

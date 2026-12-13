@@ -1,7 +1,7 @@
 // Fase 5: rotas da agenda
 import { Hono } from 'hono';
 import type { Env } from './index';
-import { createEvent, deleteEvent, listEvents, syncTasks, updateEvent, type EventInput } from './caldav';
+import { createEvent, deleteEvent, listEvents, syncPosts, syncTasks, updateEvent, type EventInput } from './caldav';
 
 type Row = Record<string, any>;
 export const agenda = new Hono<{ Bindings: Env }>();
@@ -14,7 +14,8 @@ agenda.get('/agenda', async (c) => {
   const db = c.env.DB;
   // abrir a agenda também confere se as tarefas do iPhone estão em dia (só envia o que mudou)
   c.executionCtx.waitUntil(syncTasks(c.env, c.env.SITE_URL).catch((e) => console.log('sync', String(e))));
-  const [tasks, places, tl, tp, boards, labels, people, cal] = await Promise.all([
+  c.executionCtx.waitUntil(syncPosts(c.env, c.env.SITE_URL).catch((e) => console.log('posts', String(e))));
+  const [tasks, places, tl, tp, boards, labels, people, cal, posts, clients] = await Promise.all([
     db
       .prepare(
         `SELECT id, title, start_at, due_at, priority, color, done_at FROM tasks
@@ -31,6 +32,16 @@ agenda.get('/agenda', async (c) => {
     db.prepare('SELECT id, name, color FROM labels ORDER BY name').all<Row>(),
     db.prepare('SELECT id, name FROM people ORDER BY name').all<Row>(),
     listEvents(c.env, from, to),
+    // publicações dos clientes (calendário editorial)
+    db
+      .prepare(
+        `SELECT t.id, t.title, t.format, t.status, t.publish_at, t.client_id, c.name AS client
+         FROM themes t JOIN clients c ON c.id = t.client_id
+         WHERE t.publish_at >= ? AND t.publish_at < ? AND t.status != 'descartado' AND c.archived = 0 ORDER BY t.publish_at`,
+      )
+      .bind(from, to)
+      .all<Row>(),
+    db.prepare('SELECT id, name FROM clients WHERE archived = 0 ORDER BY position, name').all<Row>(),
   ]);
   const group = (rows: Row[], key: string) => {
     const m = new Map<string, string[]>();
@@ -50,6 +61,8 @@ agenda.get('/agenda', async (c) => {
     boards: boards.results,
     labels: labels.results,
     people: people.results,
+    posts: posts.results,
+    clients: clients.results,
     ...cal,
   });
 });

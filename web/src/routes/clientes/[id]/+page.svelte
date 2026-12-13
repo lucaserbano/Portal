@@ -8,10 +8,24 @@
 	import ScriptPanel, { FORMATS, STATUS, claudeLink, formatColor, formatName, profileText, statusName, type ClientProfile } from '#lib/components/ScriptPanel.svelte';
 	import TaskPanel from '#lib/components/TaskPanel.svelte';
 	import Destination from '#lib/components/Destination.svelte';
+	import EditorialCalendar from '#lib/components/EditorialCalendar.svelte';
+	import IgPreview, { type IgProfile } from '#lib/components/IgPreview.svelte';
+	import { fromInput, toInput } from '#lib/model.ts';
 
 	type BrandKey = 'brand_text' | 'brand_bg' | 'brand_section' | 'brand_question' | 'brand_accent';
 	type Client = ClientProfile & { id: string; notes: string; brand_logo: string | null } & Record<BrandKey, string | null>;
-	type Theme = { id: string; title: string; notes: string; pillar: string; format: string; status: string; task_id: string | null; created_at: number };
+	type Theme = {
+		id: string;
+		title: string;
+		notes: string;
+		pillar: string;
+		format: string;
+		status: string;
+		task_id: string | null;
+		created_at: number;
+		publish_at: number | null;
+		cover: string | null;
+	};
 	type Script = { id: string; theme_id: string | null; title: string; format: string; status: string; task_id: string | null; updated_at: number; excerpt: string; images: number };
 	type Tpl = { id: string; name: string; format: string };
 
@@ -21,17 +35,21 @@
 	let scripts = $state<Script[]>([]);
 	let templates = $state<Tpl[]>([]);
 	let error = $state('');
-	let tab = $state<'temas' | 'roteiros' | 'perfil'>(page.url.searchParams.get('novo') ? 'perfil' : page.url.searchParams.get('roteiro') ? 'roteiros' : 'temas');
+	type Tab = 'temas' | 'calendario' | 'roteiros' | 'perfil';
+	const aba = page.url.searchParams.get('aba') as Tab | null;
+	let tab = $state<Tab>(page.url.searchParams.get('novo') ? 'perfil' : page.url.searchParams.get('roteiro') ? 'roteiros' : aba && ['temas', 'calendario', 'roteiros', 'perfil'].includes(aba) ? aba : 'temas');
+	let instagram = $state<IgProfile | null>(null);
 	let openScript = $state<string | null>(page.url.searchParams.get('roteiro')); // link do lembrete abre o roteiro
 	let openTask = $state<string | null>(null);
 	let flash = $state('');
 
 	async function load() {
 		try {
-			const d = await api<{ client: Client; themes: Theme[]; scripts: Script[] }>(`/clients/${cid}`);
+			const d = await api<{ client: Client; themes: Theme[]; scripts: Script[]; instagram: IgProfile }>(`/clients/${cid}`);
 			client = d.client;
 			themes = d.themes;
 			scripts = d.scripts;
+			instagram = d.instagram;
 		} catch (e) {
 			error = (e as Error).message;
 		}
@@ -314,6 +332,7 @@
 
 	<nav class="tabs">
 		<button class:on={tab === 'temas'} onclick={() => (tab = 'temas')}>temas <span class="meta">{themes.filter((t) => isOpen(t.status)).length}</span></button>
+		<button class:on={tab === 'calendario'} onclick={() => (tab = 'calendario')}>calendário <span class="meta">{themes.filter((t) => t.publish_at && t.publish_at * 1000 >= Date.now() && t.status !== 'descartado').length}</span></button>
 		<button class:on={tab === 'roteiros'} onclick={() => (tab = 'roteiros')}>roteiros <span class="meta">{scripts.length}</span></button>
 		<button class:on={tab === 'perfil'} onclick={() => (tab = 'perfil')}>perfil</button>
 	</nav>
@@ -372,7 +391,7 @@
 				<li class="theme" class:open={openTheme === t.id} class:off={t.status === 'descartado' || t.status === 'postado'} style:--fc={formatColor(t.format)}>
 					<button class="trow" onclick={() => (openTheme = openTheme === t.id ? null : t.id)}>
 						<span class="tt">{t.title}</span>
-						<span class="meta"><b class="fname">{formatName(t.format)}</b>{t.pillar ? ` ${t.pillar}` : ''}</span>
+						<span class="meta"><b class="fname">{formatName(t.format)}</b>{t.pillar ? ` ${t.pillar}` : ''}{t.publish_at ? ` ${fmtShort(t.publish_at)}` : ''}</span>
 						<span class="st meta st-{t.status}">{statusName(t.status)}</span>
 					</button>
 					{#if openTheme === t.id}
@@ -384,6 +403,10 @@
 									{#each FORMATS as [v, n] (v)}<option value={v}>{n}</option>{/each}
 								</select>
 								{@render pillarPick(t.id, t.pillar, (v) => patchTheme(t, { pillar: v }))}
+								<label class="meta when"
+									>publicar em
+									<input type="datetime-local" class="field" value={toInput(t.publish_at)} onchange={(e) => patchTheme(t, { publish_at: fromInput(e.currentTarget.value) })} />
+								</label>
 							</div>
 							<div class="seg">
 								{#each STATUS as [v, n] (v)}<button class:on={t.status === v} onclick={() => patchTheme(t, { status: v })}>{n}</button>{/each}
@@ -415,6 +438,30 @@
 				<li class="meta empty">nenhum tema aqui</li>
 			{/each}
 		</ul>
+	{:else if tab === 'calendario'}
+		<EditorialCalendar
+			{themes}
+			onpatch={(t, p) => patchTheme(t as Theme, p as Partial<Theme>)}
+			onopen={(t) => ((tab = 'temas'), (themeFilter = 'todos'), (pillarFilter = ''), (formatFilter = ''), (openTheme = t.id))}
+			onsay={say}
+		/>
+		{#if instagram}
+			<section class="igwrap">
+				<h2 class="label">prévia do perfil</h2>
+				<p class="meta">Toque na foto, nos destaques, nos fixados ou num post para enviar a imagem. Os números e a bio se editam aqui mesmo.</p>
+				<IgPreview
+					bind:profile={instagram}
+					handle={client.handle}
+					posts={themes}
+					{cid}
+					oncover={(id, url) => {
+						const t = themes.find((x) => x.id === id);
+						if (t) t.cover = url;
+					}}
+					onsay={say}
+				/>
+			</section>
+		{/if}
 	{:else if tab === 'roteiros'}
 		<div class="add">
 			<select bind:value={tplId} aria-label="Modelo">
@@ -926,6 +973,22 @@
 	.stasks .done {
 		text-decoration: line-through;
 		color: var(--grey);
+	}
+	.igwrap {
+		display: grid;
+		gap: 8px;
+		margin-top: 34px;
+		padding-top: 16px;
+		border-top: var(--rule);
+	}
+	.when {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+	}
+	.when .field {
+		width: auto;
+		padding: 6px 0;
 	}
 	.btn.danger:hover {
 		background: var(--accent);

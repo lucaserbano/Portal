@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import type { Env } from './index';
 import { BRAND_COLORS, MAX_FILE_BYTES, signedUrl, usedBytes } from './files';
 import { createEvent, deleteEvent, updateEvent } from './caldav';
+import { publicProfile, syncPostsLater } from './editorial';
 
 const now = () => Math.floor(Date.now() / 1000);
 const newId = (p: string) => `${p}_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -49,6 +50,8 @@ const hex = (v: unknown) => {
   return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(m) ? m.toLowerCase() : null;
 };
 const oneOf = (list: string[], fallback: string) => (v: unknown) => (list.includes(String(v)) ? String(v) : fallback);
+/** Data em segundos (vazio = sem data) */
+const when = (v: unknown) => (v === null || v === '' ? null : Math.floor(Number(v)) || null);
 
 // ---------- Clientes ----------
 social.get('/clients', async (c) => {
@@ -88,7 +91,11 @@ social.get('/clients/:id', async (c) => {
       .all<Row>(),
   ]);
   const list = scripts.results.map(({ body_md, ...r }) => ({ ...r, excerpt: plainText(body_md).slice(0, 160) }));
-  return c.json({ client, themes: themes.results, scripts: list });
+  const o = new URL(c.req.url).origin;
+  const ths = await Promise.all(
+    themes.results.map(async ({ cover_key, cover_size, ...t }: Row) => ({ ...t, cover: cover_key ? await signedUrl(c.env, o, cover_key) : null })),
+  );
+  return c.json({ client, themes: ths, scripts: list, instagram: await publicProfile(c.env, o, id) });
 });
 
 social.patch('/clients/:id', async (c) => {
@@ -98,6 +105,7 @@ social.patch('/clients/:id', async (c) => {
     ...Object.fromEntries(CLIENT_TEXT.map((k) => [k, text(k === 'name' ? 200 : 5000)])),
     ...Object.fromEntries(BRAND_COLORS.map((k) => [k, hex])),
   });
+  if (b.name !== undefined) syncPostsLater(c); // o nome do cliente vai no título dos posts no iCloud
   return c.json({ ok: true });
 });
 
@@ -176,14 +184,19 @@ social.patch('/themes/:id', async (c) => {
     format: oneOf(FORMATS, 'reels'),
     status: oneOf(STATUS, 'ideia'),
     position: (v) => Number(v) || 0,
+    publish_at: when,
   });
   if (STATUS.includes(b.status))
     await c.env.DB.prepare('UPDATE scripts SET status = ?, updated_at = ? WHERE theme_id = ?').bind(b.status, now(), c.req.param('id')).run();
+  if (['publish_at', 'status', 'title', 'format'].some((k) => b[k] !== undefined)) syncPostsLater(c);
   return c.json({ ok: true });
 });
 
 social.delete('/themes/:id', async (c) => {
+  const th = await c.env.DB.prepare('SELECT cover_key, publish_at FROM themes WHERE id = ?').bind(c.req.param('id')).first<Row>();
   await c.env.DB.prepare('DELETE FROM themes WHERE id = ?').bind(c.req.param('id')).run();
+  if (th?.cover_key) await c.env.FILES.delete(th.cover_key);
+  if (th?.publish_at) syncPostsLater(c);
   return c.json({ ok: true });
 });
 
@@ -230,7 +243,13 @@ social.get('/scripts/:id', async (c) => {
   const imgs = (await c.env.DB.prepare('SELECT id, r2_key, caption, mime FROM script_images WHERE script_id = ? ORDER BY position, created_at').bind(c.req.param('id')).all<Row>()).results;
   const o = new URL(c.req.url).origin;
   const images = await Promise.all(imgs.map(async (i) => ({ id: i.id, caption: i.caption, mime: i.mime, url: await signedUrl(c.env, o, i.r2_key) })));
-  const events = (await c.env.DB.prepare('SELECT kind, start FROM script_events WHERE script_id = ?').bind(c.req.param('id')).all<Row>()).results;
+  let events = (await c.env.DB.prepare('SELECT kind, start FROM script_events WHERE script_id = ?').bind(c.req.param('id')).all<Row>()).results;
+  // com tema, a data de publicar é a do tema (a mesma do calendário editorial)
+  if (s.theme_id) {
+    const th = await c.env.DB.prepare('SELECT publish_at FROM themes WHERE id = ?').bind(s.theme_id).first<Row>();
+    events = events.filter((e) => e.kind !== 'publicar');
+    if (th?.publish_at) events.push({ kind: 'publicar', start: th.publish_at });
+  }
   return c.json({ script: s, images, events });
 });
 
@@ -257,10 +276,15 @@ social.put('/scripts/:id/events/:kind', async (c) => {
   if (!STEPS[kind]) return c.json({ error: 'Etapa inválida.' }, 400);
   const start = Number((await c.req.json<Row>()).start);
   if (!start) return c.json({ error: 'Escolha a data.' }, 400);
-  const s = await c.env.DB.prepare('SELECT s.title, s.format, s.client_id, cl.name AS client FROM scripts s JOIN clients cl ON cl.id = s.client_id WHERE s.id = ?')
+  const s = await c.env.DB.prepare('SELECT s.title, s.format, s.client_id, s.theme_id, cl.name AS client FROM scripts s JOIN clients cl ON cl.id = s.client_id WHERE s.id = ?')
     .bind(id)
     .first<Row>();
   if (!s) return c.json({ error: 'Roteiro não encontrado.' }, 404);
+  if (kind === 'publicar' && s.theme_id) {
+    await c.env.DB.prepare('UPDATE themes SET publish_at = ?, updated_at = ? WHERE id = ?').bind(start, now(), s.theme_id).run();
+    syncPostsLater(c);
+    return c.json({ ok: true });
+  }
   const ev = {
     title: `${s.client} › ${s.title} › ${STEPS[kind]}`.slice(0, 300),
     start,
@@ -283,6 +307,13 @@ social.put('/scripts/:id/events/:kind', async (c) => {
 
 social.delete('/scripts/:id/events/:kind', async (c) => {
   const { id, kind } = c.req.param();
+  if (kind === 'publicar') {
+    const s = await c.env.DB.prepare('SELECT theme_id FROM scripts WHERE id = ?').bind(id).first<Row>();
+    if (s?.theme_id) {
+      await c.env.DB.prepare('UPDATE themes SET publish_at = NULL, updated_at = ? WHERE id = ?').bind(now(), s.theme_id).run();
+      syncPostsLater(c);
+    }
+  }
   const cur = await c.env.DB.prepare('SELECT href FROM script_events WHERE script_id = ? AND kind = ?').bind(id, kind).first<Row>();
   if (cur) {
     try {
