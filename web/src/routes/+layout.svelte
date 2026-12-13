@@ -23,7 +23,7 @@
 
 	const isLogin = $derived(page.route.id === '/login');
 	// formulário público (/f/slug): sem login e sem o menu do portal
-	const isPublic = $derived(/^\/(f|t|c)\//.test(page.route.id ?? ''));
+	const isPublic = $derived(/^\/(f|t|c|a)\//.test(page.route.id ?? ''));
 
 	$effect(() => {
 		if (!isLogin && !isPublic && !auth.token) goto(resolve('/login'));

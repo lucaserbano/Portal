@@ -258,6 +258,8 @@ social.patch('/scripts/:id', async (c) => {
   await update(c.env, 'scripts', c.req.param('id'), b, {
     title: text(500),
     body_md: text(100000),
+    caption: text(5000),
+    hashtags: text(3000),
     format: oneOf(FORMATS, 'reels'),
     status: oneOf(STATUS, 'roteirizado'),
   });
@@ -489,7 +491,7 @@ export async function socialMarkdown(env: Env) {
       if (c[k]) md += `## ${label}\n\n${c[k]}\n\n`;
     }
     md += `## Temas\n\n` + ts.filter((t) => t.client_id === c.id).map((t) => `- [${t.status}] ${t.title} (${t.format})${t.notes ? ` — ${t.notes.replace(/\n/g, ' ')}` : ''}`).join('\n') + '\n\n';
-    md += `## Roteiros\n\n` + ss.filter((s) => s.client_id === c.id).map((s) => `### ${s.title} (${s.format}, ${s.status})\n\n${s.body_md}\n`).join('\n');
+    md += `## Roteiros\n\n` + ss.filter((s) => s.client_id === c.id).map((s) => `### ${s.title} (${s.format}, ${s.status})\n\n${s.body_md}\n${s.caption ? `\n**Legenda:** ${s.caption}\n` : ''}${s.hashtags ? `\n${s.hashtags}\n` : ''}`).join('\n');
     files[`clientes/${slug(c.name)}.md`] = md;
   }
   return files;

@@ -318,6 +318,8 @@ export type ScriptPdf = {
 	format: string;
 	status: string;
 	body_md: string;
+	/** legenda + hashtags do post (vai depois do texto) */
+	caption?: string;
 	images: { url: string; caption: string }[];
 };
 
@@ -576,6 +578,17 @@ export async function scriptToPDF(sc: ScriptPdf) {
 			continue;
 		}
 		para(runs(line.replace(/^>\s?/, '')));
+	}
+
+	// ---- legenda do post ----
+	if (sc.caption?.trim()) {
+		rule();
+		need(LEAD * 3);
+		para([{ t: 'Legenda', bold: true, red: false }]);
+		for (const l of sc.caption.replace(/\r/g, '').split('\n')) {
+			if (!l.trim()) y += LEAD * 0.45;
+			else para([{ t: bare(l), bold: false, red: false }]);
+		}
 	}
 
 	// ---- imagens numeradas, uma por página, inteiras ----

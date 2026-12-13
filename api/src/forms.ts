@@ -1,6 +1,7 @@
 // Fase 6: formulários (construtor, link público, respostas, aviso por e-mail, Google Forms, tarefa a partir da resposta)
 import { Hono } from 'hono';
 import type { Env } from './index';
+import { sendMail } from './mail';
 import { brandOf } from './files';
 import { sha256 } from './auth';
 
@@ -99,15 +100,10 @@ function answersText(fields: Field[], answers: Answer[]) {
 
 // ---------- Aviso por e-mail (Resend, plano grátis) ----------
 async function notify(env: Env, form: Row, answers: Answer[]) {
-  if (!env.RESEND_API_KEY || !env.NOTIFY_EMAIL || !form.notify) return;
+  if (!form.notify) return;
   const fields: Field[] = JSON.parse(form.fields);
   const text = `Nova resposta em “${form.title}”.\n\n${answersText(fields, answers)}\n\nVer no portal: ${env.SITE_URL}/formularios/${form.id}`;
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: 'πύλη <onboarding@resend.dev>', to: [env.NOTIFY_EMAIL], subject: `Nova resposta: ${form.title}`, text }),
-  });
-  if (!r.ok) console.log('resend', r.status, await r.text());
+  await sendMail(env, `Nova resposta: ${form.title}`, text);
 }
 
 // ---------- Google Forms (formulário público: lê a estrutura da página) ----------

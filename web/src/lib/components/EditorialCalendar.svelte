@@ -8,6 +8,8 @@
 		status: string;
 		publish_at: number | null;
 		cover: string | null;
+		client_ok?: number | null;
+		client_note?: string;
 	};
 </script>
 
@@ -232,6 +234,9 @@
 					<div class="pf">
 						<p class="tt">{sel.title}</p>
 						{#if sel.notes}<p class="meta notes">{sel.notes}</p>{/if}
+						{#if sel.client_ok === 1 || sel.client_note}
+							<p class="cresp"><b>{sel.client_ok === 1 ? '✓ aprovado pelo cliente' : 'o cliente pediu ajuste'}</b>{#if sel.client_note}: {sel.client_note}{/if}</p>
+						{/if}
 						<label class="label"
 							>publicar em
 							<input
@@ -523,6 +528,12 @@
 		font-weight: 700;
 	}
 	.notes {
+		white-space: pre-wrap;
+	}
+	.cresp {
+		font-size: var(--t-sm);
+		border-left: 3px solid var(--accent);
+		padding-left: 8px;
 		white-space: pre-wrap;
 	}
 	.pf label {

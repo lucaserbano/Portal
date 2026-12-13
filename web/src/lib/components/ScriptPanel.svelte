@@ -79,6 +79,8 @@
 		format: string;
 		status: string;
 		body_md: string;
+		caption: string;
+		hashtags: string;
 		theme_title: string | null;
 		task_id: string | null;
 		updated_at: number;
@@ -170,6 +172,23 @@
 		onchange();
 	}
 	let timer: ReturnType<typeof setTimeout>;
+	// ---------- Legenda + hashtags (limites do Instagram: 2.200 caracteres e 30 hashtags) ----------
+	let capTimer: ReturnType<typeof setTimeout>;
+	function onCaption(k: 'caption' | 'hashtags', v: string) {
+		if (!s) return;
+		s[k] = v;
+		saved = 'salvando…';
+		clearTimeout(capTimer);
+		capTimer = setTimeout(() => save({ caption: s!.caption, hashtags: s!.hashtags }), 800);
+	}
+	const fullCaption = $derived(s ? [s.caption.trim(), s.hashtags.trim()].filter(Boolean).join('\n\n') : '');
+	const tagCount = $derived((fullCaption.match(/#[\p{L}\p{N}_]+/gu) ?? []).length);
+	let capCopied = $state(false);
+	async function copyCaption() {
+		await navigator.clipboard.writeText(fullCaption);
+		capCopied = true;
+		setTimeout(() => (capCopied = false), 1500);
+	}
 	function onBody(md: string) {
 		if (!s) return;
 		s.body_md = md;
@@ -295,6 +314,7 @@
 				format: formatName(s.format),
 				status: SCRIPT_STATUS.find((v) => v[0] === s!.status)?.[1] ?? s.status,
 				body_md: s.body_md,
+				caption: fullCaption,
 				images: images.map((i) => ({ url: i.url, caption: i.caption }))
 			});
 			const name = `${x.fileSlug(client.name + ' ' + s.title)}.pdf`;
@@ -417,6 +437,20 @@
 		{:else}
 			<p class="meta">carregando editor…</p>
 		{/if}
+
+		<section class="cap" aria-label="Legenda">
+			<div class="ihead">
+				<span class="label">legenda</span>
+				<span class="meta" class:over={fullCaption.length > 2200}>{fullCaption.length}/2.200</span>
+			</div>
+			<textarea class="field" rows="5" placeholder="legenda do post (primeira linha = gancho)" value={s.caption} oninput={(e) => onCaption('caption', e.currentTarget.value)}></textarea>
+			<div class="ihead">
+				<span class="label">hashtags</span>
+				<span class="meta" class:over={tagCount > 30}>{tagCount}/30</span>
+			</div>
+			<textarea class="field" rows="2" placeholder="#exemplo #outra" value={s.hashtags} oninput={(e) => onCaption('hashtags', e.currentTarget.value)}></textarea>
+			<div><button class="link" onclick={copyCaption} disabled={!fullCaption}>{capCopied ? 'copiada ✓' : 'copiar legenda + hashtags'}</button></div>
+		</section>
 
 		<section class="imgs">
 			<div class="ihead">
@@ -637,6 +671,22 @@
 		padding-top: 12px;
 		display: grid;
 		gap: 8px;
+	}
+	.cap {
+		border-top: var(--rule);
+		padding-top: 12px;
+		display: grid;
+		gap: 6px;
+	}
+	.cap textarea {
+		resize: vertical;
+		font-size: var(--t-sm);
+		border: var(--rule-soft);
+		padding: 8px;
+	}
+	.cap .over {
+		color: var(--accent);
+		font-weight: 700;
 	}
 	.ihead {
 		display: flex;

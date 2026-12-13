@@ -10,6 +10,7 @@
 	import Destination from '#lib/components/Destination.svelte';
 	import EditorialCalendar from '#lib/components/EditorialCalendar.svelte';
 	import IgPreview, { type IgProfile } from '#lib/components/IgPreview.svelte';
+	import ApprovalsTab from '#lib/components/ApprovalsTab.svelte';
 	import { fromInput, toInput } from '#lib/model.ts';
 
 	type BrandKey = 'brand_text' | 'brand_bg' | 'brand_section' | 'brand_question' | 'brand_accent';
@@ -25,6 +26,9 @@
 		created_at: number;
 		publish_at: number | null;
 		cover: string | null;
+		client_ok: number | null;
+		client_note: string;
+		client_kind: string | null;
 	};
 	type Script = { id: string; theme_id: string | null; title: string; format: string; status: string; task_id: string | null; updated_at: number; excerpt: string; images: number };
 	type Tpl = { id: string; name: string; format: string };
@@ -35,9 +39,9 @@
 	let scripts = $state<Script[]>([]);
 	let templates = $state<Tpl[]>([]);
 	let error = $state('');
-	type Tab = 'temas' | 'calendario' | 'roteiros' | 'perfil';
+	type Tab = 'temas' | 'calendario' | 'roteiros' | 'aprovacoes' | 'perfil';
 	const aba = page.url.searchParams.get('aba') as Tab | null;
-	let tab = $state<Tab>(page.url.searchParams.get('novo') ? 'perfil' : page.url.searchParams.get('roteiro') ? 'roteiros' : aba && ['temas', 'calendario', 'roteiros', 'perfil'].includes(aba) ? aba : 'temas');
+	let tab = $state<Tab>(page.url.searchParams.get('novo') ? 'perfil' : page.url.searchParams.get('roteiro') ? 'roteiros' : aba && ['temas', 'calendario', 'roteiros', 'aprovacoes', 'perfil'].includes(aba) ? aba : 'temas');
 	let instagram = $state<IgProfile | null>(null);
 	let openScript = $state<string | null>(page.url.searchParams.get('roteiro')); // link do lembrete abre o roteiro
 	let openTask = $state<string | null>(null);
@@ -334,6 +338,7 @@
 		<button class:on={tab === 'temas'} onclick={() => (tab = 'temas')}>temas <span class="meta">{themes.filter((t) => isOpen(t.status)).length}</span></button>
 		<button class:on={tab === 'calendario'} onclick={() => (tab = 'calendario')}>calendário <span class="meta">{themes.filter((t) => t.publish_at && t.publish_at * 1000 >= Date.now() && t.status !== 'descartado').length}</span></button>
 		<button class:on={tab === 'roteiros'} onclick={() => (tab = 'roteiros')}>roteiros <span class="meta">{scripts.length}</span></button>
+		<button class:on={tab === 'aprovacoes'} onclick={() => (tab = 'aprovacoes')}>aprovações</button>
 		<button class:on={tab === 'perfil'} onclick={() => (tab = 'perfil')}>perfil</button>
 	</nav>
 
@@ -392,10 +397,19 @@
 					<button class="trow" onclick={() => (openTheme = openTheme === t.id ? null : t.id)}>
 						<span class="tt">{t.title}</span>
 						<span class="meta"><b class="fname">{formatName(t.format)}</b>{t.pillar ? ` ${t.pillar}` : ''}{t.publish_at ? ` ${fmtShort(t.publish_at)}` : ''}</span>
-						<span class="st meta st-{t.status}">{statusName(t.status)}</span>
+						<span class="st meta st-{t.status}"
+							>{#if t.client_ok === 1}<b class="cok" title="aprovado pelo cliente">✓ cliente</b>{:else if t.client_note}<b class="cadj" title="o cliente pediu ajuste">ajuste</b>{/if}
+							{statusName(t.status)}</span
+						>
 					</button>
 					{#if openTheme === t.id}
 						<div class="tedit">
+							{#if t.client_ok !== null || t.client_note}
+								<p class="cresp" class:ok={t.client_ok === 1}>
+									<b>{t.client_ok === 1 ? 'O cliente aprovou' : 'O cliente não aprovou'}{t.client_kind === 'posts' ? ' o post' : ' o tema'}.</b>
+									{#if t.client_note}Ajuste pedido: {t.client_note}{/if}
+								</p>
+							{/if}
 							<input class="field" value={t.title} onchange={(e) => e.currentTarget.value.trim() && patchTheme(t, { title: e.currentTarget.value.trim() })} aria-label="Título" />
 							<textarea class="field" rows="2" placeholder="ideia / observações" value={t.notes} onchange={(e) => patchTheme(t, { notes: e.currentTarget.value })}></textarea>
 							<div class="row">
@@ -462,6 +476,8 @@
 				/>
 			</section>
 		{/if}
+	{:else if tab === 'aprovacoes'}
+		<ApprovalsTab {cid} {themes} onsay={say} onchange={load} />
 	{:else if tab === 'roteiros'}
 		<div class="add">
 			<select bind:value={tplId} aria-label="Modelo">
@@ -973,6 +989,23 @@
 	.stasks .done {
 		text-decoration: line-through;
 		color: var(--grey);
+	}
+	.cok {
+		color: var(--accent);
+		margin-right: 6px;
+	}
+	.cadj {
+		background: var(--accent);
+		color: #fff;
+		padding: 0 4px;
+		margin-right: 6px;
+		font-weight: 600;
+	}
+	.cresp {
+		font-size: var(--t-sm);
+		border-left: 3px solid var(--accent);
+		padding: 4px 0 4px 10px;
+		white-space: pre-wrap;
 	}
 	.igwrap {
 		display: grid;

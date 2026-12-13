@@ -6,6 +6,7 @@ import { agenda } from './agenda';
 import { boards } from './boards';
 import { syncPosts, syncTasks } from './caldav';
 import { editorial } from './editorial';
+import { approvals, publicApprovals } from './approvals';
 import { forms, publicForms } from './forms';
 import { social } from './social';
 import { publicShare, share } from './share';
@@ -102,6 +103,7 @@ app.get('/files/:key{.+}', async (c) => {
 // ---------- Formulários públicos (link /f/slug, sem login) ----------
 app.route('/', publicForms);
 app.route('/', publicShare);
+app.route('/', publicApprovals);
 app.route('/', widgetPublic);
 app.route('/', loginImage);
 
@@ -154,6 +156,7 @@ api.route('/', agenda);
 api.route('/', forms);
 api.route('/', social);
 api.route('/', editorial);
+api.route('/', approvals);
 api.route('/', share);
 api.route('/', widgetAdmin);
 api.route('/', siteImages);
