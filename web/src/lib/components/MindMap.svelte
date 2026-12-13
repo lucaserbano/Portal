@@ -92,6 +92,14 @@
 		data = JSON.parse(s);
 		onchange();
 	}
+	/** Troca o mapa inteiro (ex.: juntar outro .json), podendo desfazer */
+	export function replaceData(d: MapData) {
+		snap();
+		data = d;
+		sel = null;
+		onchange();
+		setTimeout(fit, 150);
+	}
 	function mutate(fn: () => void) {
 		snap();
 		fn();
@@ -608,9 +616,9 @@
 				<div class="node ghostbox" style="left: {ghost.x}px; top: {ghost.y}px">{byId(ghost.id)?.text || 'sem texto'}</div>
 			{/if}
 		</div>
-		<p class="help meta">
+		{#if data.nodes.length <= 3}<p class="help meta">
 			Tab cria um filho, Enter cria um irmão, digite para escrever. Arraste uma caixa para outra para mudar de lugar; arraste a bolinha vermelha até outra caixa para ligar com seta. Duplo clique edita.
-		</p>
+		</p>{/if}
 	</div>
 </div>
 

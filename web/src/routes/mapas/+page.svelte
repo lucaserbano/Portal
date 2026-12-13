@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api.ts';
 	import { fmtShort } from '#lib/model.ts';
-	import { fromJSON } from '#lib/mindmap.ts';
+	import { fromJSON, mergeMaps } from '#lib/mindmap.ts';
 
 	type M = { id: string; title: string; nodes: number; preview: string[]; updated_at: number };
 	let maps = $state<M[] | null>(null);
@@ -20,10 +20,12 @@
 		const { id } = await api<{ id: string }>('/mindmaps', { method: 'POST', body: JSON.stringify({ title }) });
 		goto(resolve('/mapas/[id]', { id }));
 	}
-	async function importFile(f: File | undefined) {
-		if (!f) return;
+	// vários arquivos de uma vez: viram um mapa só (caixas iguais no mesmo lugar se fundem)
+	async function importFiles(fs: File[]) {
+		if (!fs.length) return;
 		try {
-			const m = fromJSON(await f.text());
+			const all = await Promise.all(fs.map(async (f) => fromJSON(await f.text())));
+			const m = all.slice(1).reduce((acc, x) => ({ title: acc.title, data: mergeMaps(acc.data, x.data) }), all[0]);
 			const { id } = await api<{ id: string }>('/mindmaps', { method: 'POST', body: JSON.stringify(m) });
 			goto(resolve('/mapas/[id]', { id }));
 		} catch (e) {
@@ -36,7 +38,7 @@
 	<h1 class="title-xl ttl">Mapas</h1>
 	<div class="acts">
 		<button class="btn dark" onclick={() => (adding = !adding)}>+ mapa</button>
-		<label class="btn">importar .json<input type="file" accept=".json,application/json" hidden onchange={(e) => (importFile(e.currentTarget.files?.[0]), (e.currentTarget.value = ''))} /></label>
+		<label class="btn" title="escolha um ou vários: vários viram um mapa só">importar .json<input type="file" accept=".json,application/json" multiple hidden onchange={(e) => (importFiles([...(e.currentTarget.files ?? [])]), (e.currentTarget.value = ''))} /></label>
 	</div>
 </section>
 

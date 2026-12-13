@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api.ts';
-	import { fromJSON, toJSON, toMarkdown, type MapData } from '#lib/mindmap.ts';
+	import { fromJSON, mergeMaps, toJSON, toMarkdown, type MapData } from '#lib/mindmap.ts';
 	import MindMap from '#lib/components/MindMap.svelte';
 
 	const id = $derived(page.params.id!);
@@ -12,6 +12,19 @@
 	let error = $state('');
 	let status = $state('');
 	let confirmDel = $state(false);
+	let editor = $state<{ replaceData: (d: MapData) => void }>();
+	// junta um ou mais .json dentro deste mapa (⌘Z desfaz)
+	async function mergeFiles(fs: File[]) {
+		if (!fs.length || !data) return;
+		try {
+			let d = $state.snapshot(data) as MapData;
+			for (const f of fs) d = mergeMaps(d, fromJSON(await f.text()).data);
+			editor?.replaceData(d);
+			status = `${fs.length === 1 ? 'arquivo juntado' : `${fs.length} arquivos juntados`} (⌘Z desfaz)`;
+		} catch (e) {
+			status = (e as Error).message;
+		}
+	}
 
 	api<{ title: string; data: MapData }>(`/mindmaps/${page.params.id}`)
 		.then((d) => {
@@ -102,12 +115,13 @@
 			{#if status}<span class="meta">{status}</span>{/if}
 			<button class="link" onclick={() => download('md')}>exportar .md</button>
 			<button class="link" onclick={() => download('json')}>exportar .json</button>
-			<label class="link">importar .json<input type="file" accept=".json,application/json" hidden onchange={(e) => (importFile(e.currentTarget.files?.[0]), (e.currentTarget.value = ''))} /></label>
+			<label class="link">juntar .json<input type="file" accept=".json,application/json" multiple hidden onchange={(e) => (mergeFiles([...(e.currentTarget.files ?? [])]), (e.currentTarget.value = ''))} /></label>
+			<label class="link">importar como novo<input type="file" accept=".json,application/json" hidden onchange={(e) => (importFile(e.currentTarget.files?.[0]), (e.currentTarget.value = ''))} /></label>
 			<button class="link danger" onclick={del}>{confirmDel ? 'toque de novo para apagar' : 'apagar mapa'}</button>
 		</div>
 	</section>
 	<div class="canvas">
-		<MindMap bind:data onchange={changed} />
+		<MindMap bind:this={editor} bind:data onchange={changed} />
 	</div>
 {:else}
 	<p class="meta">carregando…</p>
