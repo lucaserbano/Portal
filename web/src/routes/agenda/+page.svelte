@@ -13,6 +13,7 @@
 	import { formatColor, formatName } from '#lib/components/ScriptPanel.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { money } from '#lib/money.ts';
 
 	type AgTask = {
 		id: string;
@@ -28,6 +29,8 @@
 	};
 	type Named = { id: string; name: string };
 	/** Publicação de um cliente (tema com data, do calendário editorial) */
+	/** Vencimento do valor mensal de um cliente */
+	type AgDue = { client_id: string; client: string; at: number; month: string; amount_cents: number; paid: boolean; late: boolean };
 	type AgPost = { id: string; title: string; format: string; status: string; publish_at: number; client_id: string; client: string };
 	type Data = {
 		tasks: AgTask[];
@@ -38,6 +41,7 @@
 		people: Named[];
 		posts: AgPost[];
 		clients: Named[];
+		dues: AgDue[];
 		error: string | null;
 	};
 
@@ -84,8 +88,9 @@
 		tasks: boolean;
 		events: boolean;
 		posts: boolean;
+		dues: boolean;
 	};
-	const F0: Filters = { boards: [], labels: [], prios: [], people: [], hiddenCals: [], clients: [], done: true, tasks: true, events: true, posts: true };
+	const F0: Filters = { boards: [], labels: [], prios: [], people: [], hiddenCals: [], clients: [], done: true, tasks: true, events: true, posts: true, dues: true };
 	let filters = $state<Filters>({ ...F0, ...JSON.parse(localStorage.getItem('pyle.agenda.filters') ?? '{}') });
 	$effect(() => {
 		localStorage.setItem('pyle.agenda.filters', JSON.stringify(filters));
@@ -103,7 +108,8 @@
 			(filters.done ? 0 : 1) +
 			(filters.tasks ? 0 : 1) +
 			(filters.events ? 0 : 1) +
-			(filters.posts ? 0 : 1)
+			(filters.posts ? 0 : 1) +
+			(filters.dues ? 0 : 1)
 	);
 	function toggleIn(key: 'boards' | 'labels' | 'prios' | 'people' | 'hiddenCals' | 'clients', v: string) {
 		filters[key] = filters[key].includes(v) ? filters[key].filter((x) => x !== v) : [...filters[key], v];
@@ -169,6 +175,11 @@
 	const posts = $derived(
 		data && filters.posts ? (data.posts ?? []).filter((p) => (!filters.clients.length || filters.clients.includes(p.client_id)) && (filters.done || p.status !== 'postado')) : []
 	);
+	const dues = $derived(
+		data && filters.dues ? (data.dues ?? []).filter((x) => (!filters.clients.length || filters.clients.includes(x.client_id)) && (filters.done || !x.paid)) : []
+	);
+	const dayDues = (d: Date) => dues.filter((x) => sameDay(new Date(x.at * 1000), d));
+	const openDue = (x: AgDue) => goto(resolve('/clientes/[id]', { id: x.client_id }) + '?aba=perfil');
 	const dayPosts = (d: Date) => posts.filter((p) => sameDay(new Date(p.publish_at * 1000), d));
 	const openPost = (p: AgPost) => goto(resolve('/clientes/[id]', { id: p.client_id }) + '?aba=calendario');
 
@@ -230,7 +241,8 @@
 				})
 				.sort((a, b) => (a.due_at ?? 0) - (b.due_at ?? 0)),
 			events: events.filter((ev) => ev.start < e && ev.end > s).sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.start - b.start),
-			posts: dayPosts(d)
+			posts: dayPosts(d),
+			dues: dayDues(d)
 		};
 	}
 
@@ -304,6 +316,7 @@
 			<button class="chip" class:on={filters.tasks} onclick={() => (filters.tasks = !filters.tasks)}>tarefas</button>
 			<button class="chip" class:on={filters.events} onclick={() => (filters.events = !filters.events)}>eventos</button>
 			<button class="chip" class:on={filters.posts} onclick={() => (filters.posts = !filters.posts)}>publicações</button>
+			<button class="chip" class:on={filters.dues} onclick={() => (filters.dues = !filters.dues)}>vencimentos</button>
 			<button class="chip" class:on={filters.done} onclick={() => (filters.done = !filters.done)}>concluídas</button>
 		</div>
 		{#if data.clients?.length}
@@ -391,6 +404,15 @@
 				</button>
 			</li>
 		{/each}
+		{#each items.dues as x (x.client_id + x.month)}
+			<li>
+				<button class="item" onclick={() => openDue(x)}>
+					<i class="sq due" class:paid={x.paid}></i>
+					<span class="meta time" class:late={x.late}>{x.paid ? 'pago' : x.late ? 'atrasado' : 'vencimento'}</span>
+					<span class="it" class:done={x.paid}>{x.client} {money(x.amount_cents)}</span>
+				</button>
+			</li>
+		{/each}
 		{#each items.posts as p (p.id)}
 			<li>
 				<button class="item" onclick={() => openPost(p)}>
@@ -411,7 +433,7 @@
 				</button>
 			</li>
 		{/each}
-		{#if !items.events.length && !items.tasks.length && !items.posts.length}<li class="meta empty">nada marcado</li>{/if}
+		{#if !items.events.length && !items.tasks.length && !items.posts.length && !items.dues.length}<li class="meta empty">nada marcado</li>{/if}
 	</ul>
 {/snippet}
 
@@ -442,8 +464,14 @@
 				{#each week as d, i (d.getTime())}
 					{@const evs = dayEvents(d)}
 					{@const ps = dayPosts(d)}
-					{#if evs.length || ps.length}
+					{@const ds = dayDues(d)}
+					{#if evs.length || ps.length || ds.length}
 						<div class="evs" style="grid-column: {i + 1}">
+							{#each ds as x (x.client_id + x.month)}
+								<button class="ev1 due" class:late={x.late} class:done={x.paid} onclick={() => openDue(x)} title="{x.client}: {money(x.amount_cents)}{x.paid ? ' (pago)' : x.late ? ' (atrasado)' : ''}">
+									<span class="t">R$</span>{x.client.split(' ')[0]}
+								</button>
+							{/each}
 							{#each ps.slice(0, 3) as p (p.id)}
 								<button class="ev1 post" class:done={p.status === 'postado'} style:--c={formatColor(p.format)} onclick={() => openPost(p)} title="{p.client}: {p.title} ({formatName(p.format)})">
 									<span class="t">{hShort(p.publish_at)}</span>{p.client.split(' ')[0]}: {p.title}
@@ -755,6 +783,35 @@
 	.ev1.post.done {
 		text-decoration: line-through;
 		font-weight: 400;
+	}
+	/* vencimento: bloco preto (no modo noturno, branco); atrasado em vermelho */
+	.ev1.due {
+		box-shadow: none;
+		padding-left: 4px;
+		background: var(--black);
+		color: var(--white);
+		font-weight: 600;
+	}
+	.ev1.due .t {
+		color: inherit;
+		opacity: 0.7;
+	}
+	.ev1.due.late {
+		background: var(--accent);
+		color: #fff;
+	}
+	.ev1.due.done {
+		background: none;
+		color: var(--grey);
+		text-decoration: line-through;
+		font-weight: 400;
+	}
+	.sq.due {
+		background: var(--black);
+	}
+	.sq.due.paid {
+		background: none;
+		border: 1px solid var(--grey);
 	}
 	.sq.post {
 		transform: rotate(45deg) scale(0.85);

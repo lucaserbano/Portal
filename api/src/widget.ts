@@ -4,6 +4,7 @@ import type { Env } from './index';
 import { sha256 } from './auth';
 import { TZ, listEvents, zoned } from './caldav';
 import { siteUrl } from './site';
+import { duesBetween, money } from './finance';
 
 const now = () => Math.floor(Date.now() / 1000);
 type Row = Record<string, any>;
@@ -67,7 +68,20 @@ widgetPublic.get('/widget', async (c) => {
   // etapas de roteiro: formato novo "cliente › título › ação" e o antigo "Ação · título (cliente)"
   const STEP_NEW = /^(.+?) › (.+) › (criar roteiro|enviar ao designer|publicar)$/;
   const STEP_OLD = /^(Criar roteiro|Enviar ao designer|Publicar) \u00b7 (.+?)(?: \(([^)]+)\))?$/;
+  // publicações dos clientes (saem do iCloud na leitura, para não repetir) e vencimentos em aberto
+  const posts = (
+    await c.env.DB.prepare(
+      `SELECT t.title, t.publish_at, c.name AS client FROM themes t JOIN clients c ON c.id = t.client_id
+       WHERE t.publish_at >= ? AND t.publish_at < ? AND t.status NOT IN ('descartado','postado') AND c.archived = 0`,
+    )
+      .bind(now(), t0 + DAYS * 86400)
+      .all<Row>()
+  ).results;
+  // vencimentos: do começo do mês passado (atrasados) até o fim do horizonte
+  const dues = (await duesBetween(c.env, t0 - 40 * 86400, t0 + DAYS * 86400)).filter((d) => !d.paid);
   const agenda = [
+    ...posts.map((p) => ({ kind: 'step', step: 'publicar', title: p.title, at: p.publish_at, all_day: false, late: false, where: p.client })),
+    ...dues.map((d) => ({ kind: 'step', step: d.late ? 'vencido' : 'vencimento', title: `${d.client} ${money(d.amount_cents)}`, at: d.at, all_day: true, late: d.late, where: '' })),
     ...rows.map((r) => ({ kind: 'task', title: r.title, at: r.due_at, all_day: false, late: r.due_at < now(), where: r.client || r.board || '' })),
     ...evs
       .filter((e) => e.all_day || e.end > now()) // evento que já acabou some

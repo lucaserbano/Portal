@@ -104,6 +104,9 @@ social.patch('/clients/:id', async (c) => {
   await update(c.env, 'clients', c.req.param('id'), b, {
     ...Object.fromEntries(CLIENT_TEXT.map((k) => [k, text(k === 'name' ? 200 : 5000)])),
     ...Object.fromEntries(BRAND_COLORS.map((k) => [k, hex])),
+    // financeiro: valor mensal em centavos e dia do vencimento (vazio = sem contrato)
+    fee_cents: (v) => (v === null || v === '' || !(Number(v) > 0) ? null : Math.round(Number(v))),
+    due_day: (v) => (v === null || v === '' || !(Number(v) >= 1 && Number(v) <= 31) ? null : Math.floor(Number(v))),
   });
   if (b.name !== undefined) syncPostsLater(c); // o nome do cliente vai no título dos posts no iCloud
   return c.json({ ok: true });

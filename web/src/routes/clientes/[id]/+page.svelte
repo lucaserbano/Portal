@@ -12,9 +12,10 @@
 	import IgPreview, { type IgProfile } from '#lib/components/IgPreview.svelte';
 	import ApprovalsTab from '#lib/components/ApprovalsTab.svelte';
 	import { fromInput, toInput } from '#lib/model.ts';
+	import { money, monthLabel, parseMoney } from '#lib/money.ts';
 
 	type BrandKey = 'brand_text' | 'brand_bg' | 'brand_section' | 'brand_question' | 'brand_accent';
-	type Client = ClientProfile & { id: string; notes: string; brand_logo: string | null } & Record<BrandKey, string | null>;
+	type Client = ClientProfile & { id: string; notes: string; brand_logo: string | null; fee_cents: number | null; due_day: number | null } & Record<BrandKey, string | null>;
 	type Theme = {
 		id: string;
 		title: string;
@@ -256,6 +257,33 @@
 		if (client) client.brand_logo = null;
 		say('logotipo removido');
 	}
+
+	// ---------- Financeiro: valor mensal, vencimento e meses pagos ----------
+	type PayMonth = { month: string; due_at: number | null; paid: { amount_cents: number; paid_at: number } | null };
+	let pays = $state<PayMonth[] | null>(null);
+	const loadPays = () => api<{ months: PayMonth[] }>(`/clients/${cid}/payments`).then((d) => (pays = d.months));
+	$effect(() => {
+		if (tab === 'perfil' && !pays) loadPays();
+	});
+	async function setFee(v: string) {
+		const c = parseMoney(v);
+		if (v.trim() && c === null) return say('valor inválido: ex. 1.500,00');
+		await saveClient({ fee_cents: c });
+		loadPays();
+	}
+	async function setDueDay(v: string) {
+		const d = v.trim() ? Math.floor(Number(v)) : null;
+		if (d !== null && !(d >= 1 && d <= 31)) return say('o dia vai de 1 a 31');
+		await saveClient({ due_day: d });
+		loadPays();
+	}
+	async function togglePaid(p: PayMonth) {
+		if (p.paid) await api(`/clients/${cid}/payments/${p.month}`, { method: 'DELETE' });
+		else await api(`/clients/${cid}/payments/${p.month}`, { method: 'PUT', body: '{}' });
+		await loadPays();
+		say(p.paid ? 'marcado como em aberto' : 'marcado como pago');
+	}
+	const nowS = () => Date.now() / 1000;
 
 	// ---------- Página do cliente (link público com as tarefas visíveis) ----------
 	type ShareTask = { id: string; title: string; client_visible: number; done_at: number | null; due_at: number | null };
@@ -541,6 +569,37 @@
 					{/if}
 				</dd>
 			{/each}
+			<dt>financeiro</dt>
+			<dd class="fin">
+				<div class="frow">
+					<label class="label"
+						>valor mensal
+						<input class="field" inputmode="decimal" placeholder="R$ 0,00" value={money(client.fee_cents)} onchange={(e) => setFee(e.currentTarget.value)} />
+					</label>
+					<label class="label"
+						>vence todo dia
+						<input class="field day" type="number" min="1" max="31" placeholder="10" value={client.due_day ?? ''} onchange={(e) => setDueDay(e.currentTarget.value)} />
+					</label>
+				</div>
+				<p class="meta">O vencimento aparece na Agenda e no widget. Em meses mais curtos, vale o último dia do mês.</p>
+				{#if client.fee_cents && client.due_day && pays}
+					<ul class="pays">
+						{#each pays as p (p.month)}
+							{@const late = !p.paid && p.due_at && nowS() > p.due_at + 86400}
+							<li class:late>
+								<span>{monthLabel(p.month)}</span>
+								<span class="meta">
+									{#if p.paid}pago em {new Date(p.paid.paid_at * 1000).toLocaleDateString('pt-BR')}, {money(p.paid.amount_cents)}
+									{:else if late}atrasado
+									{:else if p.due_at}vence {new Date(p.due_at * 1000).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}{/if}
+								</span>
+								<button class="link" onclick={() => togglePaid(p)}>{p.paid ? 'desfazer' : 'marcar pago'}</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</dd>
+
 			<dt>marca</dt>
 			<dd class="brand">
 				<p class="meta">Cores e logotipo do manual de marca, nos formulários e na página de acompanhamento. O que ficar vazio usa o padrão do πύλη.</p>
@@ -1024,6 +1083,45 @@
 	.scard .pub.none {
 		font-weight: 400;
 		color: var(--grey);
+	}
+	.fin {
+		display: grid;
+		gap: 8px;
+	}
+	.frow {
+		display: flex;
+		gap: 24px;
+		flex-wrap: wrap;
+	}
+	.frow label {
+		display: grid;
+		gap: 2px;
+	}
+	.frow .field {
+		width: 180px;
+	}
+	.frow .day {
+		width: 80px;
+	}
+	.pays {
+		list-style: none;
+		margin: 6px 0 0;
+		padding: 0;
+		border-top: var(--rule-soft);
+		max-width: 520px;
+	}
+	.pays li {
+		display: grid;
+		grid-template-columns: 140px 1fr auto;
+		gap: 10px;
+		align-items: baseline;
+		padding: 6px 0;
+		border-bottom: var(--rule-soft);
+		font-size: var(--t-sm);
+	}
+	.pays li.late .meta {
+		color: var(--accent);
+		font-weight: 700;
 	}
 	.igwrap {
 		display: grid;

@@ -1,6 +1,7 @@
 // Fase 5: rotas da agenda
 import { Hono } from 'hono';
 import type { Env } from './index';
+import { duesBetween } from './finance';
 import { createEvent, deleteEvent, listEvents, syncPosts, syncTasks, updateEvent, type EventInput } from './caldav';
 
 type Row = Record<string, any>;
@@ -15,7 +16,7 @@ agenda.get('/agenda', async (c) => {
   // abrir a agenda também confere se as tarefas do iPhone estão em dia (só envia o que mudou)
   c.executionCtx.waitUntil(syncTasks(c.env, c.env.SITE_URL).catch((e) => console.log('sync', String(e))));
   c.executionCtx.waitUntil(syncPosts(c.env, c.env.SITE_URL).catch((e) => console.log('posts', String(e))));
-  const [tasks, places, tl, tp, boards, labels, people, cal, posts, clients] = await Promise.all([
+  const [tasks, places, tl, tp, boards, labels, people, cal, posts, clients, dues] = await Promise.all([
     db
       .prepare(
         `SELECT id, title, start_at, due_at, priority, color, done_at FROM tasks
@@ -42,6 +43,7 @@ agenda.get('/agenda', async (c) => {
       .bind(from, to)
       .all<Row>(),
     db.prepare('SELECT id, name FROM clients WHERE archived = 0 ORDER BY position, name').all<Row>(),
+    duesBetween(c.env, from, to),
   ]);
   const group = (rows: Row[], key: string) => {
     const m = new Map<string, string[]>();
@@ -63,6 +65,7 @@ agenda.get('/agenda', async (c) => {
     people: people.results,
     posts: posts.results,
     clients: clients.results,
+    dues,
     ...cal,
   });
 });

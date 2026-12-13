@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api.ts';
 	import { plural } from '#lib/model.ts';
+	import { money, monthLabel, shiftMonth } from '#lib/money.ts';
 
 	type C = { id: string; name: string; handle: string; niche: string; open_themes: number; open_scripts: number };
 	let list = $state<C[] | null>(null);
@@ -14,6 +15,24 @@
 	api<{ clients: C[] }>('/clients')
 		.then((d) => (list = d.clients))
 		.catch((e) => (error = e.message));
+
+	// ---------- Financeiro do mês ----------
+	type FinRow = { id: string; fee_cents: number; due_day: number; due_at: number; status: 'pago' | 'atrasado' | 'hoje' | 'a vencer'; paid: { amount_cents: number; paid_at: number } | null };
+	type Fin = { month: string; clients: FinRow[]; totals: { expected: number; received: number; pending: number; late: number; late_count: number } };
+	let fin = $state<Fin | null>(null);
+	let month = $state('');
+	async function loadFin(m = month) {
+		fin = await api<Fin>(`/finance${m ? `?month=${m}` : ''}`);
+		month = fin.month;
+	}
+	loadFin();
+	const finOf = (id: string) => fin?.clients.find((r) => r.id === id);
+	const day = (t: number) => new Date(t * 1000).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
+	async function togglePaid(r: FinRow) {
+		if (r.paid) await api(`/clients/${r.id}/payments/${month}`, { method: 'DELETE' });
+		else await api(`/clients/${r.id}/payments/${month}`, { method: 'PUT', body: '{}' });
+		await loadFin();
+	}
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
@@ -43,6 +62,26 @@
 
 {#if error}<p class="err">{error}</p>{/if}
 
+{#if fin && fin.clients.length}
+	<section class="fin">
+		<div class="fhead">
+			<h2 class="label">financeiro de {monthLabel(fin.month)}</h2>
+			<span class="nav">
+				<button class="arrow" onclick={() => loadFin(shiftMonth(month, -1))} aria-label="Mês anterior">←</button>
+				<button class="arrow" onclick={() => loadFin(shiftMonth(month, 1))} aria-label="Próximo mês">→</button>
+			</span>
+		</div>
+		<dl class="sums">
+			<div><dt class="meta">recebido</dt><dd>{money(fin.totals.received)}</dd><dd class="meta">de {money(fin.totals.expected)}</dd></div>
+			<div><dt class="meta">a receber</dt><dd>{money(fin.totals.pending)}</dd></div>
+			<div class:late={fin.totals.late_count > 0}>
+				<dt class="meta">atrasado</dt><dd>{money(fin.totals.late)}</dd>
+				{#if fin.totals.late_count}<dd class="meta">{plural(fin.totals.late_count, 'cliente')}</dd>{/if}
+			</div>
+		</dl>
+	</section>
+{/if}
+
 {#if list}
 	{#if list.length}
 		<ul class="clients">
@@ -54,6 +93,16 @@
 						{#if c.niche}<span class="niche">{c.niche}</span>{/if}
 						<span class="meta foot">{plural(c.open_themes, 'tema')} na fila, {plural(c.open_scripts, 'roteiro')} em aberto</span>
 					</a>
+					{#if finOf(c.id)}
+						{@const f = finOf(c.id)!}
+						<div class="pay st-{f.status.replace(' ', '-')}">
+							<span>
+								<b>{money(f.fee_cents)}</b>
+								{#if f.paid}pago em {day(f.paid.paid_at)}{:else if f.status === 'atrasado'}atrasado, venceu {day(f.due_at)}{:else if f.status === 'hoje'}vence hoje{:else}vence {day(f.due_at)}{/if}
+							</span>
+							<button class="link" onclick={() => togglePaid(f)}>{f.paid ? 'desfazer' : 'marcar pago'}</button>
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -108,19 +157,108 @@
 		border-top: var(--rule);
 		border-left: var(--rule);
 	}
-	.card {
+	.clients li {
+		display: flex;
+		flex-direction: column;
 		background: var(--white); /* liso sobre o fundo da página */
+		border-right: var(--rule);
+		border-bottom: var(--rule);
+	}
+	.card {
 		display: grid;
 		align-content: start;
 		gap: 6px;
 		padding: 16px;
 		min-height: 150px;
-		height: 100%;
-		border-right: var(--rule);
-		border-bottom: var(--rule);
+		flex: 1;
 		text-decoration: none;
 	}
+	.pay {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 10px;
+		padding: 9px 16px;
+		border-top: var(--rule-soft);
+		font-size: var(--t-sm);
+	}
+	.pay.st-pago {
+		color: var(--grey);
+	}
+	.pay.st-atrasado,
+	.pay.st-hoje {
+		background: var(--accent);
+		color: #fff;
+	}
+	.pay.st-atrasado .link,
+	.pay.st-hoje .link {
+		color: #fff;
+	}
+	.link {
+		background: none;
+		border: 0;
+		padding: 0;
+		font-size: var(--t-sm);
+		cursor: pointer;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		color: var(--black);
+	}
+	/* financeiro do mês: números grandes e finos num bloco (identidade) */
+	.fin {
+		background: var(--white);
+		border: var(--rule);
+		padding: 14px 16px 16px;
+		margin-bottom: 18px;
+		display: grid;
+		gap: 10px;
+	}
+	.fhead {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+	}
+	.nav {
+		display: flex;
+		gap: 6px;
+	}
+	.arrow {
+		background: none;
+		border: var(--rule);
+		width: 34px;
+		height: 28px;
+		cursor: pointer;
+	}
+	.sums {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		margin: 0;
+	}
+	.sums > div {
+		display: grid;
+		align-content: start;
+		gap: 2px;
+		padding-right: 12px;
+	}
+	.sums > div + div {
+		border-left: var(--rule-soft);
+		padding-left: 16px;
+	}
+	.sums dd {
+		margin: 0;
+	}
+	.sums dd:not(.meta) {
+		font-size: clamp(24px, 4vw, 44px);
+		font-weight: 300;
+		font-variant-numeric: tabular-nums;
+		line-height: 1.05;
+	}
+	.sums .late dd:not(.meta) {
+		color: var(--accent);
+		font-weight: 400;
+	}
 	.card:hover {
+		/* hover só no bloco do cliente, não na linha do pagamento */
 		background: var(--black);
 		color: var(--white);
 	}
@@ -150,6 +288,30 @@
 		}
 		.title-xl {
 			font-size: clamp(40px, 12vw, 64px);
+		}
+	}
+	@media (max-width: 600px) {
+		.sums {
+			grid-template-columns: 1fr;
+			gap: 10px;
+		}
+		.sums > div {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 0 10px;
+		}
+		.sums > div + div {
+			border-left: 0;
+			padding-left: 0;
+			border-top: var(--rule-soft);
+			padding-top: 8px;
+		}
+		.sums dt {
+			width: 100%;
+		}
+		.sums dd:not(.meta) {
+			font-size: 30px;
 		}
 	}
 	.respiro {
