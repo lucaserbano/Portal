@@ -841,6 +841,21 @@
 		text-align: left;
 		cursor: pointer;
 	}
+	/* tema aberto: o título fica em destaque invertido (branco no escuro, preto no claro) */
+	.theme.open .trow {
+		background: var(--black);
+		color: var(--white);
+		padding: 11px 12px;
+	}
+	.theme.open .trow .tt {
+		color: var(--white);
+		font-weight: 600;
+	}
+	.theme.open .trow .meta,
+	.theme.open .trow .st {
+		color: var(--white);
+		opacity: 0.75;
+	}
 	.tt {
 		font-size: var(--t-md);
 		overflow-wrap: anywhere;
