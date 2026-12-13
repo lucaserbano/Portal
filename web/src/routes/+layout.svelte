@@ -18,7 +18,8 @@
 		{ href: '/inbox', label: 'inbox' },
 		{ href: '/agenda', label: 'agenda' },
 		{ href: '/formularios', label: 'formulários' },
-		{ href: '/clientes', label: 'clientes' }
+		{ href: '/clientes', label: 'clientes' },
+		{ href: '/mapas', label: 'mapas' }
 	] as const;
 
 	const isLogin = $derived(page.route.id === '/login');
