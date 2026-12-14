@@ -59,6 +59,19 @@
 	const items = $derived(data?.items.filter((i) => !i.gone) ?? []);
 	const posts = $derived(items.filter((i) => i.kind === 'post'));
 	const temas = $derived(items.filter((i) => i.kind === 'tema'));
+	// temas agrupados por linha editorial (em ordem alfabética; os sem linha no fim), numeração contínua
+	const temaGroups = $derived.by(() => {
+		const map = new Map<string, Item[]>();
+		for (const it of temas) {
+			const k = (it.pillar ?? '').trim();
+			map.set(k, [...(map.get(k) ?? []), it]);
+		}
+		let n = 0;
+		return [...map.entries()]
+			.sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b, 'pt-BR')))
+			.map(([name, list]) => ({ name, list: list.map((it) => ({ it, n: n++ })) }));
+	});
+	const grouped = $derived(temaGroups.some((g) => g.name));
 	const okCount = $derived(Object.values(answers).filter((a) => a.ok).length);
 	const when = (t: number | null | undefined) =>
 		t ? new Date(t * 1000).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + new Date(t * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'sem data';
@@ -96,7 +109,7 @@
 		<h3 class="title-lg">{it.title}</h3>
 		{#if it.kind === 'tema'}
 			{#if it.notes}<p class="notes">{it.notes}</p>{/if}
-			{#if it.pillar}<p class="pillar"><span>linha editorial</span> {it.pillar}</p>{/if}
+			{#if it.pillar && !grouped}<p class="pillar"><span>linha editorial</span> {it.pillar}</p>{/if}
 		{:else}
 			{@const media = [...(it.cover ? [{ url: it.cover, caption: 'capa' }] : []), ...(it.images ?? [])]}
 			{#if media.length}
@@ -157,9 +170,12 @@
 			<section class="group">
 				<h2 class="gtitle">Temas <span class="meta">{temas.length}</span></h2>
 				<p class="desc">Ideias para os próximos conteúdos. Aprove as que podem virar roteiro ou sugira mudanças.</p>
-				<ol class="items">
-					{#each temas as it, n (it.id)}{@render item(it, n)}{/each}
-				</ol>
+				{#each temaGroups as g (g.name)}
+					{#if grouped}<h3 class="pgroup">{g.name || 'sem linha editorial'} <span class="meta">{g.list.length}</span></h3>{/if}
+					<ol class="items">
+						{#each g.list as { it, n } (it.id)}{@render item(it, n)}{/each}
+					</ol>
+				{/each}
 			</section>
 		{/if}
 
@@ -227,6 +243,13 @@
 		font-weight: 900;
 		border-bottom: var(--rule);
 		padding-bottom: 6px;
+	}
+	.pgroup {
+		margin-top: 18px;
+		font-size: var(--t-md);
+		font-weight: 900;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
 	}
 	.items {
 		margin-top: 8px;

@@ -142,6 +142,8 @@
 	let typingPillar = $state<string | null>(null); // onde está digitando uma linha nova
 	let bulk = $state(false);
 	let bulkText = $state('');
+	let bulkFormat = $state(''); // '' = o que vier em cada linha (ou Reels)
+	let bulkPillar = $state(''); // '' = o que vier em cada linha
 	let themeFilter = $state<string>('abertos'); // status
 	let pillarFilter = $state(''); // linha editorial ('' = todas)
 	let formatFilter = $state(''); // formato ('' = todos)
@@ -181,7 +183,7 @@
 			.filter(Boolean)
 			.map((l) => {
 				const [title, f = '', pillar = '', ...rest] = l.split('|').map((x) => x.trim());
-				return { title: title.replace(/\*\*/g, ''), format: guessFormat(f) || 'reels', pillar, notes: rest.join(' | ') };
+				return { title: title.replace(/\*\*/g, ''), format: bulkFormat || guessFormat(f) || 'reels', pillar: bulkPillar || pillar, notes: rest.join(' | ') };
 			})
 	);
 	async function addBulk() {
@@ -349,7 +351,7 @@
 	const ideasUrl = $derived(claudeLink(ideasPrompt));
 </script>
 
-{#snippet pillarPick(key: string, value: string, set: (v: string) => void)}
+{#snippet pillarPick(key: string, value: string, set: (v: string) => void, none = 'sem linha editorial')}
 	{#if typingPillar === key}
 		<input
 			class="field pick"
@@ -378,7 +380,7 @@
 				} else set(v);
 			}}
 		>
-			<option value="">sem linha editorial</option>
+			<option value="">{none}</option>
 			{#if value && !pillars.includes(value)}<option {value}>{value}</option>{/if}
 			{#each pillars as p (p)}<option value={p}>{p}</option>{/each}
 			<option value="__new">+ nova linha…</option>
@@ -441,6 +443,14 @@
 					Um tema por linha. Opcional: <span class="meta">Título | formato | pilar | ideia</span>. Dica: peça temas ao Claude pelo link acima e cole a resposta aqui.
 				</p>
 				<textarea class="field" rows="6" bind:value={bulkText} placeholder="Mitos sobre botox | Carrossel | educativo | 5 mitos e verdades"></textarea>
+				<div class="row bulkall">
+					<span class="meta">para todos</span>
+					<select bind:value={bulkFormat} aria-label="Formato de todos os temas colados">
+						<option value="">formato de cada linha</option>
+						{#each FORMATS as [v, n] (v)}<option value={v}>{n}</option>{/each}
+					</select>
+					{@render pillarPick('bulk', bulkPillar, (v) => (bulkPillar = v), 'linha editorial de cada linha')}
+				</div>
 				<div class="row">
 					<button class="btn dark" disabled={!bulkItems.length} onclick={addBulk}>adicionar {plural(bulkItems.length, 'tema')}</button>
 				</div>
@@ -833,6 +843,12 @@
 		gap: 10px;
 		max-width: 860px;
 		margin-bottom: 14px;
+	}
+	.bulkall {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+		align-items: center;
 	}
 	.bulk textarea {
 		resize: vertical;
