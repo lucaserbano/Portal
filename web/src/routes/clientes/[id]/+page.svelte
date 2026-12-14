@@ -838,12 +838,16 @@
 		resize: vertical;
 		font-size: var(--t-sm);
 	}
+	/* textos de apoio desta página: 13px (o .meta geral é 11px, pequeno demais aqui) */
+	.meta {
+		font-size: var(--t-sm);
+	}
 	.filters {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px 16px;
-		margin: 6px 0 10px;
-		font-size: var(--t-sm);
+		gap: 6px 18px;
+		margin: 8px 0 12px;
+		font-size: var(--t-md);
 	}
 	.filters button {
 		background: none;

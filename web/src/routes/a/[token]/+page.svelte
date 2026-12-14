@@ -96,7 +96,7 @@
 		<h3 class="title-lg">{it.title}</h3>
 		{#if it.kind === 'tema'}
 			{#if it.notes}<p class="notes">{it.notes}</p>{/if}
-			{#if it.pillar}<p class="meta">linha editorial: {it.pillar}</p>{/if}
+			{#if it.pillar}<p class="pillar"><span>linha editorial</span> {it.pillar}</p>{/if}
 		{:else}
 			{@const media = [...(it.cover ? [{ url: it.cover, caption: 'capa' }] : []), ...(it.images ?? [])]}
 			{#if media.length}
@@ -147,7 +147,7 @@
 		{#if posts.length}
 			<section class="group">
 				<h2 class="gtitle">Posts prontos <span class="meta">{posts.length}</span></h2>
-				<p class="meta">Capa, imagens e legenda de cada post. Aprove para publicar ou peça ajuste.</p>
+				<p class="desc">Capa, imagens e legenda de cada post. Aprove para publicar ou peça ajuste.</p>
 				<ol class="items">
 					{#each posts as it, n (it.id)}{@render item(it, n)}{/each}
 				</ol>
@@ -156,7 +156,7 @@
 		{#if temas.length}
 			<section class="group">
 				<h2 class="gtitle">Temas <span class="meta">{temas.length}</span></h2>
-				<p class="meta">Ideias para os próximos conteúdos. Aprove as que podem virar roteiro ou sugira mudanças.</p>
+				<p class="desc">Ideias para os próximos conteúdos. Aprove as que podem virar roteiro ou sugira mudanças.</p>
 				<ol class="items">
 					{#each temas as it, n (it.id)}{@render item(it, n)}{/each}
 				</ol>
@@ -287,7 +287,21 @@
 		display: grid;
 		gap: 8px;
 		max-width: 62ch;
+	}
+	/* textos de apoio: 13px (o .meta geral é 11px); descrições e linha editorial no tamanho do texto */
+	.meta {
 		font-size: var(--t-sm);
+	}
+	.desc {
+		color: var(--grey);
+		max-width: 62ch;
+	}
+	.pillar {
+		margin: 0;
+	}
+	.pillar span {
+		color: var(--grey);
+		margin-right: 4px;
 	}
 	.caption p {
 		white-space: pre-wrap;
@@ -323,7 +337,6 @@
 	}
 	textarea {
 		resize: vertical;
-		font-size: var(--t-sm);
 	}
 	.end {
 		display: grid;
@@ -352,7 +365,6 @@
 		background: none;
 		border: 0;
 		padding: 0;
-		font-size: var(--t-sm);
 		cursor: pointer;
 		text-decoration: underline;
 		text-underline-offset: 3px;
