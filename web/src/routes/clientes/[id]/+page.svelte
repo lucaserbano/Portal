@@ -105,6 +105,36 @@
 	);
 	const hasLine = (t: Theme, l: string) => linesOf(t.pillar).includes(l);
 
+	// editar as linhas editoriais: renomear ou excluir (no perfil e em todos os temas que usam)
+	let editLines = $state(false);
+	let confirmDrop = $state('');
+	async function renameLine(from: string, to: string) {
+		to = to.replace(/[,\n]/g, ' ').replace(/\s+/g, ' ').trim();
+		if (!client || to === from) return;
+		if (!to) return dropLine(from);
+		const r = await api<{ pillars: string; themes: number }>(`/clients/${cid}/pillars`, { method: 'POST', body: JSON.stringify({ from, to }) });
+		if (pillarFilter === from) pillarFilter = to;
+		await load();
+		say(r.themes ? `renomeada em ${r.themes} ${r.themes === 1 ? 'tema' : 'temas'}` : 'renomeada');
+	}
+	async function dropLine(l: string) {
+		if (confirmDrop !== l) {
+			confirmDrop = l;
+			setTimeout(() => confirmDrop === l && (confirmDrop = ''), 4000);
+			return;
+		}
+		confirmDrop = '';
+		const r = await api<{ pillars: string; themes: number }>(`/clients/${cid}/pillars`, { method: 'POST', body: JSON.stringify({ from: l, to: '' }) });
+		if (pillarFilter === l) pillarFilter = '';
+		await load();
+		say(r.themes ? `excluída (saiu de ${r.themes} ${r.themes === 1 ? 'tema' : 'temas'})` : 'excluída');
+	}
+	async function addLine(v: string) {
+		v = v.replace(/[,\n]/g, ' ').replace(/\s+/g, ' ').trim();
+		if (!client || !v || pillars.includes(v)) return;
+		await saveClient({ pillars: [...client.pillars.split('\n').map((x) => x.trim()).filter(Boolean), v].join('\n') });
+	}
+
 	// ---------- Temas ----------
 	let newTitle = $state('');
 	let newFormat = $state('reels');
@@ -436,7 +466,46 @@
 				{#each pillars as p (p)}
 					<button class:on={pillarFilter === p} onclick={() => (pillarFilter = pillarFilter === p ? '' : p)}>{p} <span class="meta">{themes.filter((t) => hasLine(t, p)).length}</span></button>
 				{/each}
+				<button class="editlines" class:on={editLines} onclick={() => (editLines = !editLines)}>{editLines ? 'fechar' : 'editar'}</button>
 			</div>
+			{#if editLines}
+				<ul class="lineedit">
+					{#each pillars as p (p)}
+						{@const n = themes.filter((t) => hasLine(t, p)).length}
+						<li>
+							<input
+								class="field"
+								value={p}
+								aria-label="Renomear linha editorial {p}"
+								onkeydown={(e) => {
+									if (e.key === 'Enter') (e.preventDefault(), e.currentTarget.blur());
+									if (e.key === 'Escape') ((e.currentTarget.value = p), e.currentTarget.blur());
+								}}
+								onblur={(e) => renameLine(p, e.currentTarget.value)}
+							/>
+							<span class="meta">{n} {n === 1 ? 'tema' : 'temas'}</span>
+							<button class="drop" class:sure={confirmDrop === p} onclick={() => dropLine(p)}
+								>{confirmDrop === p ? (n ? `excluir e tirar de ${n}?` : 'confirmar?') : 'excluir'}</button
+							>
+						</li>
+					{/each}
+					<li>
+						<input
+							class="field"
+							placeholder="+ nova linha editorial"
+							aria-label="Nova linha editorial"
+							onkeydown={(e) => {
+								if (e.key === 'Enter') {
+									e.preventDefault();
+									addLine(e.currentTarget.value);
+									e.currentTarget.value = '';
+								}
+							}}
+							onblur={(e) => (addLine(e.currentTarget.value), (e.currentTarget.value = ''))}
+						/>
+					</li>
+				</ul>
+			{/if}
 		{/if}
 
 		<ul class="themes">
@@ -816,6 +885,48 @@
 	}
 	.lines {
 		align-items: baseline;
+	}
+	.filters button.editlines {
+		color: var(--black);
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+	.lineedit {
+		list-style: none;
+		margin: 0 0 14px;
+		padding: 0;
+		max-width: 520px;
+		border-top: var(--rule);
+	}
+	.lineedit li {
+		display: flex;
+		align-items: baseline;
+		gap: 12px;
+		border-bottom: var(--rule-soft);
+	}
+	.lineedit input {
+		flex: 1;
+		min-width: 0;
+		padding: 8px 0;
+		border: 0;
+		background: none;
+	}
+	.lineedit .meta {
+		font-size: var(--t-sm);
+		white-space: nowrap;
+	}
+	.lineedit .drop {
+		background: none;
+		border: 0;
+		padding: 8px 0;
+		cursor: pointer;
+		color: var(--grey);
+		font-size: var(--t-sm);
+		white-space: nowrap;
+	}
+	.lineedit .drop:hover,
+	.lineedit .drop.sure {
+		color: var(--accent);
 	}
 	.pick {
 		max-width: 220px;

@@ -112,6 +112,32 @@ social.patch('/clients/:id', async (c) => {
   return c.json({ ok: true });
 });
 
+// Renomear (to = nome novo) ou excluir (to = '') uma linha editorial: no perfil e em todos os temas do cliente
+social.post('/clients/:id/pillars', async (c) => {
+  const id = c.req.param('id');
+  const b = await c.req.json<Row>();
+  const from = String(b.from ?? '').trim();
+  const to = String(b.to ?? '').replace(/[,\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!from) return c.json({ error: 'linha vazia' }, 400);
+  const swap = (list: string[]) => [...new Set(list.map((x) => (x === from ? to : x)).filter(Boolean))];
+  const cl = await c.env.DB.prepare('SELECT pillars FROM clients WHERE id = ?').bind(id).first<Row>();
+  if (!cl) return c.json({ error: 'cliente não encontrado' }, 404);
+  const lines = String(cl.pillars ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
+  // a linha nova entra no perfil mesmo que antes só aparecesse nos temas
+  const next = swap(lines.includes(from) || !to ? lines : [...lines, to]);
+  const stmts = [c.env.DB.prepare('UPDATE clients SET pillars = ?, updated_at = ? WHERE id = ?').bind(next.join('\n'), now(), id)];
+  const { results } = await c.env.DB.prepare("SELECT id, pillar FROM themes WHERE client_id = ? AND pillar != ''").bind(id).all<Row>();
+  let changed = 0;
+  for (const t of results) {
+    const parts = String(t.pillar).split(',').map((x) => x.trim()).filter(Boolean);
+    if (!parts.includes(from)) continue;
+    changed++;
+    stmts.push(c.env.DB.prepare('UPDATE themes SET pillar = ?, updated_at = ? WHERE id = ?').bind(swap(parts).join(', '), now(), t.id));
+  }
+  await c.env.DB.batch(stmts);
+  return c.json({ ok: true, pillars: next.join('\n'), themes: changed });
+});
+
 // ---------- Logotipo / capa da página do cliente ----------
 social.post('/clients/:id/logo', async (c) => {
   const id = c.req.param('id');
