@@ -337,7 +337,7 @@ forms.post('/responses/:id/task', async (c) => {
       .join('\n\n');
   let due: number | null = null;
   const d = pick(r.due_field);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) due = Math.floor(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), 21) / 1000); // 18h em Brasília
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) due = Math.floor(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), 15) / 1000); // 12h em Brasília
   const tid = newId('t');
   await c.env.DB.batch([
     c.env.DB.prepare('INSERT INTO tasks (id, title, description_md, due_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(

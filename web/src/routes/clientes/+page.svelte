@@ -62,26 +62,6 @@
 
 {#if error}<p class="err">{error}</p>{/if}
 
-{#if fin && fin.clients.length}
-	<section class="fin">
-		<div class="fhead">
-			<h2 class="label">financeiro de {monthLabel(fin.month)}</h2>
-			<span class="nav">
-				<button class="arrow" onclick={() => loadFin(shiftMonth(month, -1))} aria-label="Mês anterior">←</button>
-				<button class="arrow" onclick={() => loadFin(shiftMonth(month, 1))} aria-label="Próximo mês">→</button>
-			</span>
-		</div>
-		<dl class="sums">
-			<div><dt class="meta">recebido</dt><dd>{money(fin.totals.received)}</dd><dd class="meta">de {money(fin.totals.expected)}</dd></div>
-			<div><dt class="meta">a receber</dt><dd>{money(fin.totals.pending)}</dd></div>
-			<div class:late={fin.totals.late_count > 0}>
-				<dt class="meta">atrasado</dt><dd>{money(fin.totals.late)}</dd>
-				{#if fin.totals.late_count}<dd class="meta">{plural(fin.totals.late_count, 'cliente')}</dd>{/if}
-			</div>
-		</dl>
-	</section>
-{/if}
-
 {#if list}
 	{#if list.length}
 		<ul class="clients">
@@ -111,6 +91,27 @@
 	{/if}
 {:else if !error}
 	<p class="meta">carregando…</p>
+{/if}
+
+<!-- financeiro do mês: embaixo dos clientes -->
+{#if fin && fin.clients.length}
+	<section class="fin">
+		<div class="fhead">
+			<h2 class="label">financeiro de {monthLabel(fin.month)}</h2>
+			<span class="nav">
+				<button class="arrow" onclick={() => loadFin(shiftMonth(month, -1))} aria-label="Mês anterior">←</button>
+				<button class="arrow" onclick={() => loadFin(shiftMonth(month, 1))} aria-label="Próximo mês">→</button>
+			</span>
+		</div>
+		<dl class="sums">
+			<div><dt class="meta">recebido</dt><dd>{money(fin.totals.received)}</dd><dd class="meta">de {money(fin.totals.expected)}</dd></div>
+			<div><dt class="meta">a receber</dt><dd>{money(fin.totals.pending)}</dd></div>
+			<div class:late={fin.totals.late_count > 0}>
+				<dt class="meta">atrasado</dt><dd>{money(fin.totals.late)}</dd>
+				{#if fin.totals.late_count}<dd class="meta">{plural(fin.totals.late_count, 'cliente')}</dd>{/if}
+			</div>
+		</dl>
+	</section>
 {/if}
 
 <!-- no celular o letreiro do fundo fica no pé da tela: espaço no fim para ele aparecer inteiro -->
@@ -209,7 +210,7 @@
 		background: var(--white);
 		border: var(--rule);
 		padding: 14px 16px 16px;
-		margin-bottom: 18px;
+		margin-top: 28px;
 		display: grid;
 		gap: 10px;
 	}

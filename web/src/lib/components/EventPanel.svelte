@@ -59,7 +59,8 @@
 		if (event) return { ...event };
 		const s = new Date(day);
 		const n = new Date();
-		s.setHours(s.toDateString() === n.toDateString() ? n.getHours() + 1 : 9, 0, 0, 0);
+		// horário padrão: meio-dia (se já passou do meio-dia de hoje, a próxima hora cheia)
+		s.setHours(s.toDateString() === n.toDateString() && n.getHours() >= 12 ? n.getHours() + 1 : 12, 0, 0, 0);
 		const start = Math.floor(s.getTime() / 1000);
 		return { title: '', start, end: start + 3600, all_day: false, location: '', notes: '', remind_min: 15 as number | null };
 	}
@@ -96,7 +97,7 @@
 			start = Math.floor(d.getTime() / 1000);
 			end = start + 86400;
 		} else {
-			d.setHours(9, 0, 0, 0);
+			d.setHours(12, 0, 0, 0);
 			start = Math.floor(d.getTime() / 1000);
 			end = start + 3600;
 		}

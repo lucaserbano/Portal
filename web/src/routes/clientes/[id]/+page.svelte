@@ -416,7 +416,7 @@
 
 	<nav class="tabs">
 		<button class:on={tab === 'temas'} onclick={() => (tab = 'temas')}>temas <span class="meta">{themes.filter((t) => isOpen(t.status)).length}</span></button>
-		<button class:on={tab === 'calendario'} onclick={() => (tab = 'calendario')}>calendário <span class="meta">{themes.filter((t) => t.publish_at && t.publish_at * 1000 >= Date.now() && t.status !== 'descartado').length}</span></button>
+		<button class:on={tab === 'calendario'} onclick={() => (tab = 'calendario')}>agenda e métricas <span class="meta">{themes.filter((t) => t.publish_at && t.publish_at * 1000 >= Date.now() && t.status !== 'descartado').length}</span></button>
 		<button class:on={tab === 'roteiros'} onclick={() => (tab = 'roteiros')}>roteiros <span class="meta">{scripts.length}</span></button>
 		<button class:on={tab === 'aprovacoes'} onclick={() => (tab = 'aprovacoes')}>aprovações</button>
 		<button class:on={tab === 'perfil'} onclick={() => (tab = 'perfil')}>perfil</button>
@@ -470,13 +470,21 @@
 			{/each}
 		</div>
 		{#if pillars.length}
-			<div class="filters lines">
-				<span class="meta">linha editorial</span>
-				<button class:on={!pillarFilter} onclick={() => (pillarFilter = '')}>todas</button>
-				{#each pillars as p (p)}
-					<button class:on={pillarFilter === p} onclick={() => (pillarFilter = pillarFilter === p ? '' : p)}>{p} <span class="meta">{themes.filter((t) => hasLine(t, p)).length}</span></button>
-				{/each}
-				<button class="editlines" class:on={editLines} onclick={() => (editLines = !editLines)}>{editLines ? 'fechar' : 'editar'}</button>
+			<!-- linhas editoriais: quadro com fundo próprio, em ordem alfabética, uma por célula com filete entre elas -->
+			<div class="linebox">
+				<div class="lhead">
+					<span class="label">linha editorial</span>
+					<button class="editlines" class:on={editLines} onclick={() => (editLines = !editLines)}>{editLines ? 'fechar' : 'editar'}</button>
+				</div>
+				<div class="lgrid">
+					<button class:on={!pillarFilter} onclick={() => (pillarFilter = '')}><span class="ln">todas</span><span class="n">{themes.length}</span></button>
+					{#each pillars as p (p)}
+						{@const [main, ...rest] = p.split(' - ')}
+						<button class:on={pillarFilter === p} onclick={() => (pillarFilter = pillarFilter === p ? '' : p)}
+							><span class="ln">{main.replaceAll('/', '/\u200b')}{#if rest.length}<small>{rest.join(' - ')}</small>{/if}</span><span class="n">{themes.filter((t) => hasLine(t, p)).length}</span></button
+						>
+					{/each}
+				</div>
 			</div>
 			{#if editLines}
 				<ul class="lineedit">
@@ -903,13 +911,88 @@
 		color: inherit;
 		opacity: 0.7;
 	}
-	.lines {
-		align-items: baseline;
+	.linebox {
+		background: var(--code-bg);
+		border: var(--rule);
+		margin: 4px 0 14px;
+		max-width: 860px;
+		overflow: hidden;
 	}
-	.filters button.editlines {
+	.lhead {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		padding: 8px 12px;
+		border-bottom: var(--rule);
+	}
+	.lhead .label {
+		margin: 0;
+	}
+	.editlines {
+		background: none;
+		border: 0;
+		padding: 0;
+		cursor: pointer;
 		color: var(--black);
+		font-size: var(--t-sm);
 		text-decoration: underline;
 		text-underline-offset: 4px;
+	}
+	/* grade: cada linha editorial numa célula; os filetes separam as células */
+	.lgrid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+		/* cada célula desenha o filete da direita e de baixo; os da borda somem sob a moldura */
+		margin: 0 -1px -1px 0;
+	}
+	.lgrid button {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 10px;
+		text-align: left;
+		background: var(--code-bg);
+		border: 0;
+		box-shadow: inset -1px -1px 0 var(--inactive);
+		padding: 9px 12px;
+		cursor: pointer;
+		color: var(--black);
+		font-size: var(--t-md);
+		line-height: 1.25;
+	}
+	@media (max-width: 560px) {
+		.lgrid {
+			grid-template-columns: 1fr 1fr;
+		}
+	}
+	.lgrid button:hover {
+		background: var(--grey-light);
+	}
+	.lgrid button.on {
+		background: var(--black);
+		color: var(--white);
+	}
+	.lgrid .ln {
+		min-width: 0;
+		overflow-wrap: break-word;
+	}
+	.lgrid .ln small {
+		display: block;
+		font-size: var(--t-sm);
+		color: var(--grey);
+	}
+	.lgrid .on .ln small {
+		color: inherit;
+		opacity: 0.75;
+	}
+	.lgrid .n {
+		font-size: var(--t-sm);
+		color: var(--grey);
+		font-variant-numeric: tabular-nums;
+	}
+	.lgrid .on .n {
+		color: inherit;
+		opacity: 0.75;
 	}
 	.lineedit {
 		list-style: none;

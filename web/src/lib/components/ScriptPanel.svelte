@@ -134,11 +134,11 @@
 			stepBusy = '';
 		}
 	}
-	// sugestão de horário: amanhã às 9h
-	const tomorrow9 = () => {
+	// sugestão de horário: amanhã ao meio-dia
+	const tomorrowNoon = () => {
 		const d = new Date();
 		d.setDate(d.getDate() + 1);
-		d.setHours(9, 0, 0, 0);
+		d.setHours(12, 0, 0, 0);
 		return toLocal(d.getTime() / 1000);
 	};
 	let images = $state<Img[]>([]);
@@ -391,7 +391,8 @@
 						type="datetime-local"
 						class="when"
 						value={drafts[k] ?? (events[k] ? toLocal(events[k]) : '')}
-						onfocus={(e) => !e.currentTarget.value && (drafts[k] = e.currentTarget.value = tomorrow9())}
+						data-noon="off"
+						onfocus={(e) => !e.currentTarget.value && (drafts[k] = e.currentTarget.value = tomorrowNoon())}
 						oninput={(e) => (drafts[k] = e.currentTarget.value)}
 						onchange={(e) => (drafts[k] = e.currentTarget.value)}
 						disabled={stepBusy === k}

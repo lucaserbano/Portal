@@ -48,43 +48,93 @@
 		lastRoute = id;
 	});
 
-	// lista de quadros do menu "quadros"
-	// a lista é carregada antes (ao entrar) e atualizada em segundo plano: o menu abre inteiro de uma vez
-	let boardsOpen = $state(false);
-	let boardList = $state<{ id: string; name: string }[] | null>(null);
-	async function loadBoards() {
+	// menus "quadros" e "clientes": abrem a lista para ir direto a um quadro ou cliente
+	// as listas são carregadas antes (ao entrar) e atualizadas em segundo plano: o menu abre inteiro de uma vez
+	type Menu = 'quadros' | 'clientes';
+	type Item = { id: string; name: string };
+	let menuOpen = $state<Menu | null>(null);
+	let lists = $state<Record<Menu, Item[] | null>>({ quadros: null, clientes: null });
+	async function loadList(m: Menu) {
 		try {
-			boardList = (await api<{ boards: { id: string; name: string }[] }>('/boards')).boards;
+			lists[m] =
+				m === 'quadros'
+					? (await api<{ boards: Item[] }>('/boards')).boards
+					: (await api<{ clients: Item[] }>('/clients')).clients;
 		} catch {
 			/* fica com a lista anterior */
 		}
 	}
 	$effect(() => {
-		if (auth.token && !isLogin && !isPublic) loadBoards();
+		if (auth.token && !isLogin && !isPublic) (loadList('quadros'), loadList('clientes'));
 	});
-	function openBoards() {
-		boardsOpen = true;
-		loadBoards();
+	function openMenu(m: Menu) {
+		menuOpen = m;
+		loadList(m);
 	}
-	function toggleBoards() {
-		if (boardsOpen) boardsOpen = false;
-		else openBoards();
+	function toggleMenu(m: Menu) {
+		if (menuOpen === m) menuOpen = null;
+		else openMenu(m);
 	}
 	// no computador, passar o mouse abre; ao sair, fecha depois de um instante (dá tempo de chegar ao submenu)
 	let hoverTimer: ReturnType<typeof setTimeout> | undefined;
-	function hoverIn(e: PointerEvent) {
+	function hoverIn(e: PointerEvent, m: Menu) {
 		if (e.pointerType !== 'mouse') return;
 		clearTimeout(hoverTimer);
-		if (!boardsOpen) openBoards();
+		if (menuOpen !== m) openMenu(m);
 	}
 	function hoverOut(e: PointerEvent) {
 		if (e.pointerType !== 'mouse') return;
 		clearTimeout(hoverTimer);
-		hoverTimer = setTimeout(() => (boardsOpen = false), 220);
+		hoverTimer = setTimeout(() => (menuOpen = null), 220);
 	}
 	function closeMenus(e: MouseEvent) {
-		if (boardsOpen && !(e.target as HTMLElement).closest('.qwrap')) boardsOpen = false;
+		if (menuOpen && !(e.target as HTMLElement).closest('.qwrap')) menuOpen = null;
 	}
+	const MENU = {
+		quadros: { all: 'todos os quadros', href: '/' as const, item: (id: string) => resolve('/b/[id]', { id }) },
+		clientes: { all: 'todos os clientes', href: '/clientes' as const, item: (id: string) => resolve('/clientes/[id]', { id }) }
+	};
+	const curId = $derived(page.route.id === '/b/[id]' || page.route.id === '/clientes/[id]' ? page.params.id : '');
+
+	// prazo: ao abrir um campo de data e hora vazio, ele já vem com hoje ao meio-dia (12:00)
+	// se a pessoa sair sem mudar nada, a data sugerida fica valendo; Esc desfaz
+	$effect(() => {
+		const pad = (n: number) => String(n).padStart(2, '0');
+		const noon = () => {
+			const d = new Date();
+			return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T12:00`;
+		};
+		let filled: HTMLInputElement | null = null;
+		const onFocus = (e: FocusEvent) => {
+			const el = e.target as HTMLInputElement;
+			if (el?.type !== 'datetime-local' || el.value || el.dataset.noon === 'off' || el.disabled || el.readOnly) return;
+			el.value = noon();
+			filled = el;
+		};
+		const onChange = (e: Event) => {
+			if (e.target === filled) filled = null;
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape' && e.target === filled) (filled!.value = ''), (filled = null);
+		};
+		const onBlur = (e: FocusEvent) => {
+			if (e.target !== filled) return;
+			const el = filled!;
+			filled = null;
+			el.dispatchEvent(new Event('input', { bubbles: true }));
+			el.dispatchEvent(new Event('change', { bubbles: true }));
+		};
+		document.addEventListener('focusin', onFocus, true);
+		document.addEventListener('change', onChange, true);
+		document.addEventListener('keydown', onKey, true);
+		document.addEventListener('focusout', onBlur, true);
+		return () => {
+			document.removeEventListener('focusin', onFocus, true);
+			document.removeEventListener('change', onChange, true);
+			document.removeEventListener('keydown', onKey, true);
+			document.removeEventListener('focusout', onBlur, true);
+		};
+	});
 
 	const toggleTheme = () => setTheme(theme.v === 'dark' ? 'light' : 'dark');
 	$effect(() => {
@@ -102,7 +152,7 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<svelte:window onclick={closeMenus} onkeydown={(e) => e.key === 'Escape' && (boardsOpen = false)} />
+<svelte:window onclick={closeMenus} onkeydown={(e) => e.key === 'Escape' && (menuOpen = null)} />
 
 {#if isLogin || isPublic}
 	{@render children()}
@@ -112,18 +162,19 @@
 			<a class="brand" href={resolve('/')} aria-label="Πύλη, quadros"><Symbol size={22} /><Wordmark height="30px" /></a>
 			<nav aria-label="Principal">
 				{#each nav as item (item.href)}
-					{#if item.href === '/'}
-						<!-- "quadros" abre a lista para ir direto a um quadro -->
-						<span class="qwrap" role="presentation" onpointerenter={hoverIn} onpointerleave={hoverOut}>
-							<button class="qbtn" class:on={active('/')} aria-expanded={boardsOpen} aria-haspopup="menu" onclick={toggleBoards}
-								><span class="caret">{boardsOpen ? '▴' : '▾'}</span> quadros</button
+					{#if item.href === '/' || item.href === '/clientes'}
+						{@const m = item.label as Menu}
+						<!-- "quadros" e "clientes" abrem a lista para ir direto a um quadro ou cliente -->
+						<span class="qwrap" role="presentation" onpointerenter={(e) => hoverIn(e, m)} onpointerleave={hoverOut}>
+							<button class="qbtn" class:on={active(item.href)} aria-expanded={menuOpen === m} aria-haspopup="menu" onclick={() => toggleMenu(m)}
+								><span class="caret">{menuOpen === m ? '▴' : '▾'}</span> {item.label}</button
 							>
-							{#if boardsOpen && boardList}
+							{#if menuOpen === m && lists[m]}
 								<div class="qmenu" role="menu">
-									{#each boardList as b (b.id)}
-										<a role="menuitem" href={resolve('/b/[id]', { id: b.id })} class:cur={page.params.id === b.id} onclick={() => (boardsOpen = false)}>{b.name}</a>
+									{#each lists[m] as b (b.id)}
+										<a role="menuitem" href={MENU[m].item(b.id)} class:cur={active(item.href) && curId === b.id} onclick={() => (menuOpen = null)}>{b.name}</a>
 									{/each}
-									<a role="menuitem" class="sub" href={resolve('/')} onclick={() => (boardsOpen = false)}>todos os quadros</a>
+									<a role="menuitem" class="sub" href={resolve(MENU[m].href)} onclick={() => (menuOpen = null)}>{MENU[m].all}</a>
 								</div>
 							{/if}
 						</span>

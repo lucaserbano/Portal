@@ -34,13 +34,13 @@ async function call<T = any>(env: Env, ctx: ExecutionContext, method: string, pa
   return d as T;
 }
 
-// ---------- Datas: "2026-12-03 18:00" (horário de Brasília) ⇄ segundos ----------
-function parseWhen(v: unknown, endOfDay = false): number | null {
+// ---------- Datas (sem hora = meio-dia): "2026-12-03 18:00" (horário de Brasília) ⇄ segundos ----------
+function parseWhen(v: unknown): number | null {
   if (v == null || v === '') return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(String(v).trim());
   if (!m) throw new Error(`Data inválida: “${v}”. Use AAAA-MM-DD ou AAAA-MM-DD HH:MM.`);
   const [, y, mo, d, h, mi] = m;
-  return zoned(+y, +mo, +d, h ? +h : endOfDay ? 18 : 9, mi ? +mi : 0, 0, TZ);
+  return zoned(+y, +mo, +d, h ? +h : 12, mi ? +mi : 0, 0, TZ);
 }
 const fmt = (t: number | null) =>
   t ? new Date(t * 1000).toLocaleString('pt-BR', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : null;
@@ -134,7 +134,7 @@ const TOOLS: Tool[] = [
         quadro_id: str('id do quadro (opcional)'),
         coluna_id: str('id da coluna dentro do quadro (opcional)'),
         inicio: str('AAAA-MM-DD ou AAAA-MM-DD HH:MM'),
-        prazo: str('AAAA-MM-DD ou AAAA-MM-DD HH:MM (sem hora = 18:00)'),
+        prazo: str('AAAA-MM-DD ou AAAA-MM-DD HH:MM (sem hora = 12:00)'),
         prioridade: { type: 'string', enum: ['bom', 'preocupante', 'critico'] },
         checklist: { type: 'array', items: { type: 'string' }, description: 'itens do checklist, na ordem' },
       },
@@ -145,7 +145,7 @@ const TOOLS: Tool[] = [
       const patch: Row = {};
       if (a.descricao_md) patch.description_md = a.descricao_md;
       if (a.inicio) patch.start_at = parseWhen(a.inicio);
-      if (a.prazo) patch.due_at = parseWhen(a.prazo, true);
+      if (a.prazo) patch.due_at = parseWhen(a.prazo);
       if (a.prioridade) patch.priority = PRIO[a.prioridade] ?? null;
       const { id } = await call(env, ctx, 'POST', '/tasks', { title: a.titulo, board_id: a.quadro_id || undefined, list_id: a.coluna_id || undefined, at: 'bottom' });
       if (Object.keys(patch).length) await call(env, ctx, 'PATCH', `/tasks/${id}`, patch);
@@ -175,7 +175,7 @@ const TOOLS: Tool[] = [
       if (a.titulo) patch.title = a.titulo;
       if (a.descricao_md !== undefined) patch.description_md = a.descricao_md;
       if (a.inicio !== undefined) patch.start_at = parseWhen(a.inicio);
-      if (a.prazo !== undefined) patch.due_at = parseWhen(a.prazo, true);
+      if (a.prazo !== undefined) patch.due_at = parseWhen(a.prazo);
       if (a.prioridade !== undefined) patch.priority = PRIO[a.prioridade] ?? null;
       if (Object.keys(patch).length) await call(env, ctx, 'PATCH', `/tasks/${a.id}`, patch);
       for (const item of a.adicionar_checklist ?? []) await call(env, ctx, 'POST', `/tasks/${a.id}/checklist`, { text: String(item) });
