@@ -9,7 +9,7 @@
 	import TaskPanel from '#lib/components/TaskPanel.svelte';
 	import Destination from '#lib/components/Destination.svelte';
 	import EditorialCalendar from '#lib/components/EditorialCalendar.svelte';
-	import IgPreview, { type IgProfile } from '#lib/components/IgPreview.svelte';
+	import IgPreview, { type IgProfile, type RealPost } from '#lib/components/IgPreview.svelte';
 	import ApprovalsTab from '#lib/components/ApprovalsTab.svelte';
 	import MetaPanel from '#lib/components/MetaPanel.svelte';
 	import { fromInput, toInput } from '#lib/model.ts';
@@ -145,6 +145,19 @@
 	let bulkFormat = $state(''); // '' = o que vier em cada linha (ou Reels)
 	let bulkPillar = $state(''); // '' = o que vier em cada linha
 	let themeFilter = $state<string>('abertos'); // status
+	// feed real do Instagram (só com a conta do cliente conectada na Meta)
+	let realFeed = $state<RealPost[] | null>(null);
+	async function loadFeed(fresh = false) {
+		try {
+			realFeed = (await api<{ posts: RealPost[] | null }>(`/clients/${cid}/instagram/feed${fresh ? '?fresh=1' : ''}`)).posts;
+		} catch {
+			/* fica sem o feed real: a prévia mostra só o planejado */
+		}
+	}
+	let feedAsked = false;
+	$effect(() => {
+		if (tab === 'calendario' && !feedAsked) ((feedAsked = true), loadFeed());
+	});
 	let pillarFilter = $state(''); // linha editorial ('' = todas)
 	let formatFilter = $state(''); // formato ('' = todos)
 	let openTheme = $state<string | null>(null);
@@ -350,6 +363,24 @@
 	);
 	const ideasUrl = $derived(claudeLink(ideasPrompt));
 </script>
+
+{#snippet preview(mode: 'plano' | '30d')}
+	{#if instagram && client}
+		<IgPreview
+			bind:profile={instagram}
+			handle={client.handle}
+			posts={themes}
+			{cid}
+			real={realFeed}
+			{mode}
+			oncover={(id, url) => {
+				const t = themes.find((x) => x.id === id);
+				if (t) t.cover = url;
+			}}
+			onsay={say}
+		/>
+	{/if}
+{/snippet}
 
 {#snippet pillarPick(key: string, value: string, set: (v: string) => void, none = 'sem linha editorial')}
 	{#if typingPillar === key}
@@ -596,22 +627,30 @@
 		/>
 		{#if instagram}
 			<section class="igwrap">
-				<h2 class="label">prévia do perfil</h2>
-				<p class="meta">Toque na foto, nos destaques, nos fixados ou num post para enviar a imagem. Os números e a bio se editam aqui mesmo.</p>
-				<IgPreview
-					bind:profile={instagram}
-					handle={client.handle}
-					posts={themes}
-					{cid}
-					oncover={(id, url) => {
-						const t = themes.find((x) => x.id === id);
-						if (t) t.cover = url;
-					}}
-					onsay={say}
-				/>
+				{#if realFeed}
+					<h2 class="label">perfil hoje × em 30 dias</h2>
+					<p class="meta">
+						À esquerda, o feed real do Instagram. À direita, como fica com os posts agendados para os próximos 30 dias (filete vermelho) em cima dele. Toque num post agendado
+						para enviar a capa.
+					</p>
+					<div class="igpair">
+						<div>
+							<h3 class="label">hoje</h3>
+							<IgPreview profile={instagram} handle={client.handle} posts={themes} real={realFeed} mode="hoje" />
+						</div>
+						<div>
+							<h3 class="label">em 30 dias</h3>
+							{@render preview('30d')}
+						</div>
+					</div>
+				{:else}
+					<h2 class="label">prévia do perfil</h2>
+					<p class="meta">Toque na foto, nos destaques, nos fixados ou num post para enviar a imagem. Os números e a bio se editam aqui mesmo.</p>
+					{@render preview('plano')}
+				{/if}
 			</section>
 		{/if}
-		<MetaPanel {cid} onprofile={(p) => (instagram = p)} onsay={say} />
+		<MetaPanel {cid} onprofile={(p) => ((instagram = p), loadFeed(true))} onsay={say} />
 	{:else if tab === 'aprovacoes'}
 		<ApprovalsTab {cid} {themes} scripted={scripts.map((x) => x.theme_id).filter((x): x is string => !!x)} onsay={say} />
 	{:else if tab === 'roteiros'}
@@ -1353,6 +1392,20 @@
 	.pays li.late .meta {
 		color: var(--accent);
 		font-weight: 700;
+	}
+	.igpair {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 420px));
+		gap: 32px;
+		align-items: start;
+	}
+	.igpair h3 {
+		margin: 0 0 6px;
+	}
+	@media (max-width: 900px) {
+		.igpair {
+			grid-template-columns: minmax(0, 420px);
+		}
 	}
 	.igwrap {
 		display: grid;

@@ -11,6 +11,10 @@
 		highlights: { title: string; cover: string | null }[];
 	};
 	export type PreviewPost = { id: string; title: string; format: string; status: string; publish_at: number | null; cover: string | null };
+	/** post que já está no Instagram (vem da Meta) */
+	export type RealPost = { id: string; format: string; permalink: string; thumb: string | null; timestamp: string };
+	/** plano: só os posts do portal · hoje: o feed real · 30d: os posts dos próximos 30 dias em cima do feed real */
+	export type PreviewMode = 'plano' | 'hoje' | '30d';
 
 	/** Grade do feed: os próximos 9 posts (o mais distante no alto, como o Instagram mostra) e, se faltar, os últimos já publicados */
 	export function feedPosts(posts: PreviewPost[], n = 9) {
@@ -32,6 +36,8 @@
 		handle,
 		posts,
 		cid = null,
+		real = null,
+		mode = 'plano',
 		oncover = () => {},
 		onsay = () => {}
 	}: {
@@ -40,16 +46,30 @@
 		posts: PreviewPost[];
 		/** com o id do cliente, a prévia fica editável (envio de imagens, textos e números) */
 		cid?: string | null;
+		real?: RealPost[] | null;
+		mode?: PreviewMode;
 		oncover?: (id: string, url: string | null) => void;
 		onsay?: (m: string) => void;
 	} = $props();
 
 	const edit = $derived(!!cid);
 	const user = $derived(handle.replace(/^@/, '').trim() || 'perfil');
-	const grid = $derived(feedPosts(posts));
+	type Tile = { kind: 'plan'; p: PreviewPost } | { kind: 'real'; r: RealPost };
+	const grid = $derived.by((): Tile[] => {
+		if (mode === 'hoje') return (real ?? []).slice(0, 12).map((r) => ({ kind: 'real', r }));
+		if (mode === '30d' && real) {
+			const now = Date.now() / 1000;
+			// o que vai ao ar nos próximos 30 dias (o mais distante no alto), em cima do que já está no perfil
+			const next = posts
+				.filter((p) => p.publish_at && p.publish_at >= now && p.publish_at <= now + 30 * 86400 && p.format !== 'stories' && p.status !== 'descartado')
+				.sort((a, b) => b.publish_at! - a.publish_at!);
+			return [...next.map((p): Tile => ({ kind: 'plan', p })), ...real.slice(0, Math.max(6, 12 - next.length)).map((r): Tile => ({ kind: 'real', r }))];
+		}
+		return feedPosts(posts).map((p) => ({ kind: 'plan', p }));
+	});
 	// stories não entram na grade do feed: aparecem como aro na foto e numa linha à parte
 	const stories = $derived(
-		posts
+		(mode === 'hoje' ? [] : posts)
 			.filter((p) => p.format === 'stories' && p.publish_at && p.publish_at >= Date.now() / 1000 && p.status !== 'descartado')
 			.sort((a, b) => a.publish_at! - b.publish_at!)
 	);
@@ -198,27 +218,42 @@
 				{#if edit && p.url}<button class="x" onclick={() => removeSlot(`pinned:${p.i}`)} aria-label="Tirar fixado">×</button>{/if}
 			</div>
 		{/each}
-		{#each grid as p (p.id)}
-			<div class="cell">
-				<button class="tile" disabled={!edit} onclick={() => cover(p)} data-f={p.format} aria-label="Capa de {p.title}">
-					{#if p.cover}
-						<img src={p.cover} alt="" />
-					{:else}
-						<span class="ph post"><b>{formatName(p.format)}</b>{p.title}</span>
+		{#each grid as g (g.kind + (g.kind === 'plan' ? g.p.id : g.r.id))}
+			{#if g.kind === 'real'}
+				{@const r = g.r}
+				<div class="cell real">
+					<a class="tile" href={r.permalink} target="_blank" rel="noopener" aria-label="Abrir post no Instagram">
+						{#if r.thumb}<img src={r.thumb} alt="" loading="lazy" />{:else}<span class="ph">post</span>{/if}
+					</a>
+					{#if r.format === 'reels'}
+						<svg class="ico" viewBox="0 0 24 24" aria-label="reels"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M10 9l5 3-5 3z" /></svg>
+					{:else if r.format === 'carrossel'}
+						<svg class="ico" viewBox="0 0 24 24" aria-label="carrossel"><rect x="7" y="3" width="14" height="14" /><path d="M3 7v14h14" /></svg>
 					{/if}
-					{#if busy === p.id}<span class="busy">…</span>{/if}
-				</button>
-				{#if p.format === 'reels'}
-					<svg class="ico" viewBox="0 0 24 24" aria-label="reels"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M10 9l5 3-5 3z" /></svg>
-				{:else if p.format === 'carrossel'}
-					<svg class="ico" viewBox="0 0 24 24" aria-label="carrossel"><rect x="7" y="3" width="14" height="14" /><path d="M3 7v14h14" /></svg>
-				{/if}
-				{#if edit}<span class="when">{day(p.publish_at)}</span>{/if}
-				{#if edit && p.cover}<button class="x" onclick={() => removeCover(p)} aria-label="Tirar capa">×</button>{/if}
-			</div>
+				</div>
+			{:else}
+				{@const p = g.p}
+				<div class="cell" class:novo={mode === '30d'}>
+					<button class="tile" disabled={!edit} onclick={() => cover(p)} data-f={p.format} aria-label="Capa de {p.title}">
+						{#if p.cover}
+							<img src={p.cover} alt="" />
+						{:else}
+							<span class="ph post"><b>{formatName(p.format)}</b>{p.title}</span>
+						{/if}
+						{#if busy === p.id}<span class="busy">…</span>{/if}
+					</button>
+					{#if p.format === 'reels'}
+						<svg class="ico" viewBox="0 0 24 24" aria-label="reels"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M10 9l5 3-5 3z" /></svg>
+					{:else if p.format === 'carrossel'}
+						<svg class="ico" viewBox="0 0 24 24" aria-label="carrossel"><rect x="7" y="3" width="14" height="14" /><path d="M3 7v14h14" /></svg>
+					{/if}
+					{#if edit || mode === '30d'}<span class="when">{day(p.publish_at)}</span>{/if}
+					{#if edit && p.cover}<button class="x" onclick={() => removeCover(p)} aria-label="Tirar capa">×</button>{/if}
+				</div>
+			{/if}
 		{/each}
 		{#if !grid.length}
-			<p class="empty">{edit ? 'Dê uma data aos temas no calendário: os próximos 9 posts aparecem aqui. Toque num post para enviar a capa.' : 'Nenhum post agendado.'}</p>
+			<p class="empty">{mode === 'hoje' ? 'Nenhum post no Instagram ainda.' : edit ? 'Dê uma data aos temas no calendário: os próximos 9 posts aparecem aqui. Toque num post para enviar a capa.' : 'Nenhum post agendado.'}</p>
 		{/if}
 	</div>
 </div>
@@ -416,6 +451,7 @@
 		aspect-ratio: 3 / 4; /* a grade do Instagram é retangular desde 2025 */
 	}
 	.tile {
+		display: block;
 		width: 100%;
 		height: 100%;
 		padding: 0;
@@ -461,6 +497,17 @@
 	.ico.pin {
 		fill: #fff;
 		stroke: none;
+	}
+	/* no "em 30 dias", os posts novos ganham um filete vermelho embaixo */
+	.cell.novo::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 3px;
+		background: var(--accent);
+		pointer-events: none;
 	}
 	.when {
 		position: absolute;

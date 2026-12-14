@@ -414,6 +414,41 @@ meta.post('/clients/:id/instagram/sync', async (c) => {
   return c.json(await publicProfile(c.env, new URL(c.req.url).origin, id));
 });
 
+// Feed real do Instagram (os últimos posts, do mais novo ao mais antigo) para a prévia "hoje" × "em 30 dias"
+export type FeedPost = { id: string; format: 'reels' | 'carrossel' | 'post'; permalink: string; thumb: string | null; timestamp: string };
+meta.get('/clients/:id/instagram/feed', async (c) => {
+  const id = c.req.param('id');
+  const cl = await c.env.DB.prepare('SELECT ig_user_id FROM clients WHERE id = ?').bind(id).first<Row>();
+  if (!cl?.ig_user_id || !metaReady(c.env)) return c.json({ posts: null });
+  const key = `feed:${cl.ig_user_id}`;
+  const hit = await readCache(c.env, id, key);
+  let posts: FeedPost[];
+  if (hit && c.req.query('fresh') !== '1' && hit.fetched_at > now() - 3600) posts = JSON.parse(hit.json);
+  else {
+    try {
+      const j = await graph(c.env, `${cl.ig_user_id}/media`, {
+        fields: 'id,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,is_shared_to_feed',
+        limit: 30,
+      });
+      posts = ((j.data ?? []) as Row[])
+        // reels que não foram para o feed não aparecem na grade
+        .filter((m) => m.media_product_type !== 'STORY' && m.is_shared_to_feed !== false)
+        .map((m) => ({
+          id: m.id,
+          format: m.media_product_type === 'REELS' ? 'reels' : m.media_type === 'CAROUSEL_ALBUM' ? 'carrossel' : 'post',
+          permalink: m.permalink ?? '',
+          thumb: m.thumbnail_url ?? (m.media_type !== 'VIDEO' ? m.media_url : null) ?? null,
+          timestamp: m.timestamp,
+        }));
+      await writeCache(c.env, id, key, posts);
+    } catch (e) {
+      return c.json({ posts: null, error: `A Meta recusou: ${(e as Error).message}` });
+    }
+  }
+  const o = new URL(c.req.url).origin;
+  return c.json({ posts: await Promise.all(posts.map(async (p) => ({ ...p, thumb: await proxied(c.env, o, p.thumb) }))) });
+});
+
 export async function syncProfile(env: Env, cid: string, ig: string, withAvatar: boolean) {
   const j = await graph(env, ig, { fields: 'username,name,biography,website,followers_count,follows_count,media_count,profile_picture_url' });
   const n = (v: unknown) => (v === undefined || v === null ? null : String(v));
