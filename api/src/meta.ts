@@ -415,7 +415,7 @@ meta.post('/clients/:id/instagram/sync', async (c) => {
 });
 
 // Perfil e feed reais do Instagram, como estão hoje (sem as edições da prévia), para o "hoje" × "em 30 dias"
-export type FeedPost = { id: string; format: 'reels' | 'carrossel' | 'post'; permalink: string; thumb: string | null; timestamp: string };
+export type FeedPost = { id: string; format: 'reels' | 'carrossel' | 'post'; permalink: string; thumb: string | null; timestamp: string; collab?: boolean };
 const MEDIA_FIELDS = 'id,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,is_shared_to_feed';
 const toFeed = (m: Row): FeedPost => ({
   id: m.id,
@@ -426,6 +426,17 @@ const toFeed = (m: Row): FeedPost => ({
 });
 // reels que não foram para o feed não aparecem na grade
 const feedOf = (data: unknown) => ((data ?? []) as Row[]).filter((m) => m.media_product_type !== 'STORY' && m.is_shared_to_feed !== false).map(toFeed);
+/** Posts de outros perfis em que a conta é colaboradora aceita (aparecem no perfil dela).
+ *  Alguns campos podem não valer nessa lista: tenta de novo com o básico. Sem acesso, volta vazio. */
+async function collabMedia(env: Env, ig: string, params: Record<string, string | number> = {}) {
+  for (const fields of [MEDIA_FIELDS, 'id,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp']) {
+    try {
+      const j = await graph(env, `${ig}/collaborative_media`, { fields, limit: 30, ...params });
+      return { posts: feedOf(j.data).map((p) => ({ ...p, collab: true })), next: j.paging?.next ? ((j.paging?.cursors?.after as string) ?? null) : null };
+    } catch {}
+  }
+  return { posts: [] as FeedPost[], next: null };
+}
 type RealProfile = { name: string; bio: string; link: string; followers: string; following: string; posts_count: string; avatar: string | null };
 meta.get('/clients/:id/instagram/feed', async (c) => {
   const id = c.req.param('id');
@@ -437,12 +448,14 @@ meta.get('/clients/:id/instagram/feed', async (c) => {
   if (!d?.profile || c.req.query('fresh') === '1' || hit!.fetched_at < now() - 3600) {
     try {
       const n = (v: unknown) => (v === undefined || v === null ? '' : String(v));
-      const [j, pr] = await Promise.all([
+      const [j, pr, co] = await Promise.all([
         graph(c.env, `${cl.ig_user_id}/media`, { fields: MEDIA_FIELDS, limit: 30 }),
         graph(c.env, cl.ig_user_id, { fields: 'name,biography,website,followers_count,follows_count,media_count,profile_picture_url' }),
+        collabMedia(c.env, cl.ig_user_id),
       ]);
       d = {
-        posts: feedOf(j.data),
+        // os dela e as colaborações, do mais novo ao mais antigo (como no perfil)
+        posts: [...feedOf(j.data), ...co.posts].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)).slice(0, 30),
         profile: {
           name: n(pr.name),
           bio: n(pr.biography),
@@ -477,6 +490,17 @@ meta.get('/clients/:id/instagram/feed', async (c) => {
           await writeCache(c.env, id, k, m);
           return m;
         } catch {
+          // colaboração de outro perfil: procura na lista de colaborações (até 3 páginas)
+          let after: string | null = null;
+          for (let i = 0; i < 3; i++) {
+            const r = await collabMedia(c.env, cl.ig_user_id, after ? { after } : {});
+            const m = r.posts.find((p) => p.id === mid);
+            if (m) {
+              await writeCache(c.env, id, k, m);
+              return m;
+            }
+            if (!(after = r.next)) break;
+          }
           return null;
         }
       }),
@@ -494,6 +518,11 @@ meta.get('/clients/:id/instagram/media', async (c) => {
   const cl = await c.env.DB.prepare('SELECT ig_user_id FROM clients WHERE id = ?').bind(c.req.param('id')).first<Row>();
   if (!cl?.ig_user_id || !metaReady(c.env)) return c.json({ error: 'Escolha a conta do Instagram do cliente primeiro.' }, 400);
   const after = c.req.query('after');
+  if (c.req.query('collab') === '1') {
+    const r = await collabMedia(c.env, cl.ig_user_id, after ? { after } : {});
+    const o = new URL(c.req.url).origin;
+    return c.json({ posts: await Promise.all(r.posts.map(async (p) => ({ ...p, thumb: await proxied(c.env, o, p.thumb) }))), next: r.next });
+  }
   try {
     const j = await graph(c.env, `${cl.ig_user_id}/media`, { fields: MEDIA_FIELDS, limit: 30, ...(after ? { after } : {}) });
     const o = new URL(c.req.url).origin;

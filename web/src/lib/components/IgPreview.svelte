@@ -106,12 +106,20 @@
 	const canPin = $derived(!!cid);
 	// escolher um fixado entre todas as publicações (inclusive as mais antigas), de 30 em 30
 	let extra = $state<RealPost[]>([]);
-	let picker = $state<{ posts: RealPost[]; next: string | null; loading: boolean } | null>(null);
+	// collab: posts de outros perfis em colaboração com a conta (lista à parte na Meta)
+	let picker = $state<{ posts: RealPost[]; next: string | null; loading: boolean; collab: boolean } | null>(null);
+	function openPicker(collab: boolean) {
+		picker = { posts: [], next: null, loading: false, collab };
+		morePosts();
+	}
 	async function morePosts() {
-		if (!picker) picker = { posts: [], next: null, loading: false };
+		if (!picker) picker = { posts: [], next: null, loading: false, collab: false };
 		picker.loading = true;
 		try {
-			const r = await api<{ posts: RealPost[]; next: string | null }>(`/clients/${cid}/instagram/media${picker.next ? `?after=${encodeURIComponent(picker.next)}` : ''}`);
+			const q = new URLSearchParams();
+			if (picker.collab) q.set('collab', '1');
+			if (picker.next) q.set('after', picker.next);
+			const r = await api<{ posts: RealPost[]; next: string | null }>(`/clients/${cid}/instagram/media?${q}`);
 			picker.posts = [...picker.posts, ...r.posts];
 			picker.next = r.next;
 		} catch (e) {
@@ -289,10 +297,13 @@
 	{#if canPin && real}
 		<div class="older">
 			{#if !picker}
-				<button class="link" disabled={pins.length >= 3} onclick={morePosts}>{pins.length >= 3 ? 'já são 3 fixados' : 'fixar um post mais antigo'}</button>
+				<button class="link" disabled={pins.length >= 3} onclick={() => openPicker(false)}>{pins.length >= 3 ? 'já são 3 fixados' : 'fixar um post mais antigo'}</button>
 			{:else}
 				<div class="ohead">
-					<span>escolha o post para fixar</span>
+					<span class="otabs">
+						<button class="link" class:on={!picker.collab} onclick={() => openPicker(false)}>posts do perfil</button>
+						<button class="link" class:on={picker.collab} onclick={() => openPicker(true)}>colaborações</button>
+					</span>
 					<button class="link" onclick={() => (picker = null)}>fechar</button>
 				</div>
 				<div class="ogrid">
@@ -304,6 +315,7 @@
 						</button>
 					{/each}
 				</div>
+				{#if !picker.loading && !picker.posts.length}<p class="ohint">{picker.collab ? 'Nenhuma colaboração aceita encontrada (ou a Meta não liberou essa lista para a conta).' : 'Nenhum post.'}</p>{/if}
 				{#if picker.loading}<p class="ohint">carregando…</p>{:else if picker.next}<button class="link" onclick={morePosts}>carregar mais antigos</button>{/if}
 			{/if}
 		</div>
@@ -649,6 +661,14 @@
 		color: var(--grey);
 		text-decoration: none;
 		cursor: default;
+	}
+	.otabs {
+		display: flex;
+		gap: 14px;
+	}
+	.otabs .link:not(.on) {
+		color: var(--grey);
+		text-decoration: none;
 	}
 	.ohead {
 		display: flex;
