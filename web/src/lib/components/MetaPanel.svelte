@@ -101,7 +101,7 @@
 		conn.report_url = r.url;
 		if (r.url) {
 			await navigator.clipboard?.writeText(r.url).catch(() => {});
-			onsay('link do relatório copiado');
+			onsay('link copiado');
 		} else onsay('link desligado');
 	}
 	const ago = (s: number) => {
@@ -166,13 +166,13 @@
 
 		<div class="report">
 			<h3 class="label">relatório para o cliente</h3>
-			<p class="meta">O PDF usa a marca do cliente (cores e logotipo do perfil) e traz os números, os posts e as tarefas concluídas do período escolhido acima. No dia 1 de cada mês chega por e-mail o link do relatório do mês que fechou.</p>
+			<p class="meta">O PDF usa a marca do cliente (cores e logotipo do perfil) e traz os números, os posts e as tarefas concluídas do período escolhido acima. O link abre para o cliente a agenda do mês atual e do próximo, o perfil hoje × nos próximos dias e as métricas dos últimos 30 dias. No dia 1 de cada mês chega por e-mail o link do relatório do mês que fechou.</p>
 			<div class="row">
 				<button class="btn" onclick={pdf} disabled={busy === 'pdf'}>{busy === 'pdf' ? 'gerando…' : `relatório em PDF (${days} dias)`}</button>
 				{#if conn.report_url}
-					<button class="btn" onclick={() => link(true)}>copiar link do relatório</button>
+					<button class="btn" onclick={() => link(true)}>copiar link (agenda, perfil e métricas)</button>
 					<button class="lnk meta" onclick={() => link(false)}>desligar link</button>
-				{:else}<button class="btn" onclick={() => link(true)}>criar link do relatório</button>{/if}
+				{:else}<button class="btn" onclick={() => link(true)}>criar link (agenda, perfil e métricas)</button>{/if}
 			</div>
 		</div>
 	{/if}

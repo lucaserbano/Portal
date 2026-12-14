@@ -336,6 +336,27 @@ async function reportData(env: Env, origin: string, cl: Row, p: Period, frozen?:
     now: now(),
   };
 }
+/** Calendário do mês atual e do próximo + prévia do perfil (o mesmo da aba "agenda e métricas") */
+async function agendaData(env: Env, origin: string, cl: Row) {
+  const [y, mo] = ymd(now()).split('-').map(Number);
+  const start = dayStart(`${y}-${String(mo).padStart(2, '0')}-01`);
+  const end = dayStart(mo >= 11 ? `${y + 1}-${String(mo - 10).padStart(2, '0')}-01` : `${y}-${String(mo + 2).padStart(2, '0')}-01`);
+  const [themes, profile, today] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id, title, format, status, publish_at, cover_key FROM themes
+       WHERE client_id = ? AND publish_at >= ? AND publish_at < ? AND status != 'descartado' ORDER BY publish_at`,
+    )
+      .bind(cl.id, start, end)
+      .all<Row>(),
+    publicProfile(env, origin, cl.id),
+    cl.ig_user_id && metaReady(env) ? realFeed(env, origin, cl.id, cl.ig_user_id).catch(() => null) : null,
+  ]);
+  return {
+    themes: await Promise.all(themes.results.map(async ({ cover_key, ...t }) => ({ ...t, cover: cover_key ? await signedUrl(env, origin, cover_key) : null }))),
+    profile,
+    today: today?.posts ? today : null,
+  };
+}
 /** mês fechado anterior a hoje (AAAA-MM) */
 const lastMonth = () => {
   const d = ymd(now());
@@ -442,16 +463,21 @@ meta.get('/clients/:id/instagram/feed', async (c) => {
   const id = c.req.param('id');
   const cl = await c.env.DB.prepare('SELECT ig_user_id FROM clients WHERE id = ?').bind(id).first<Row>();
   if (!cl?.ig_user_id || !metaReady(c.env)) return c.json({ posts: null, profile: null });
-  const key = `feed:${cl.ig_user_id}`;
-  const hit = await readCache(c.env, id, key);
+  return c.json(await realFeed(c.env, new URL(c.req.url).origin, id, cl.ig_user_id, c.req.query('fresh') === '1'));
+});
+
+/** Perfil e últimos posts reais (com as colaborações e os fixados mais antigos), guardados por 1 h. Usado no portal e no link da cliente. */
+export async function realFeed(env: Env, o: string, id: string, ig: string, fresh = false) {
+  const key = `feed:${ig}`;
+  const hit = await readCache(env, id, key);
   let d: { posts: FeedPost[]; profile: RealProfile } | null = hit ? JSON.parse(hit.json) : null;
-  if (!d?.profile || c.req.query('fresh') === '1' || hit!.fetched_at < now() - 3600) {
+  if (!d?.profile || fresh || hit!.fetched_at < now() - 3600) {
     try {
       const n = (v: unknown) => (v === undefined || v === null ? '' : String(v));
       const [j, pr, co] = await Promise.all([
-        graph(c.env, `${cl.ig_user_id}/media`, { fields: MEDIA_FIELDS, limit: 30 }),
-        graph(c.env, cl.ig_user_id, { fields: 'name,biography,website,followers_count,follows_count,media_count,profile_picture_url' }),
-        collabMedia(c.env, cl.ig_user_id),
+        graph(env, `${ig}/media`, { fields: MEDIA_FIELDS, limit: 30 }),
+        graph(env, ig, { fields: 'name,biography,website,followers_count,follows_count,media_count,profile_picture_url' }),
+        collabMedia(env, ig),
       ]);
       d = {
         // os dela e as colaborações, do mais novo ao mais antigo (como no perfil)
@@ -466,13 +492,12 @@ meta.get('/clients/:id/instagram/feed', async (c) => {
           avatar: pr.profile_picture_url ?? null,
         },
       };
-      await writeCache(c.env, id, key, d);
+      await writeCache(env, id, key, d);
     } catch (e) {
-      return c.json({ posts: null, profile: null, error: `A Meta recusou: ${(e as Error).message}` });
+      return { posts: null, profile: null, pinned: [] as string[], error: `A Meta recusou: ${(e as Error).message}` };
     }
   }
-  const o = new URL(c.req.url).origin;
-  const pins = await c.env.DB.prepare('SELECT today_pins, pinned_json FROM ig_profiles WHERE client_id = ?').bind(id).first<Row>();
+  const pins = await env.DB.prepare('SELECT today_pins, pinned_json FROM ig_profiles WHERE client_id = ?').bind(id).first<Row>();
   // fixados mais antigos que os últimos 30 posts: busca cada um (guardado por 1 h) e põe no fim da lista
   const refs = [
     ...(JSON.parse(pins?.today_pins || '[]') as string[]),
@@ -483,20 +508,20 @@ meta.get('/clients/:id/instagram/feed', async (c) => {
     await Promise.all(
       missing.map(async (mid) => {
         const k = `media:${mid}`;
-        const h = await readCache(c.env, id, k);
+        const h = await readCache(env, id, k);
         if (h && h.fetched_at > now() - 3600) return JSON.parse(h.json) as FeedPost;
         try {
-          const m = toFeed(await graph(c.env, mid, { fields: MEDIA_FIELDS }));
-          await writeCache(c.env, id, k, m);
+          const m = toFeed(await graph(env, mid, { fields: MEDIA_FIELDS }));
+          await writeCache(env, id, k, m);
           return m;
         } catch {
           // colaboração de outro perfil: procura na lista de colaborações (até 3 páginas)
           let after: string | null = null;
           for (let i = 0; i < 3; i++) {
-            const r = await collabMedia(c.env, cl.ig_user_id, after ? { after } : {});
+            const r = await collabMedia(env, ig, after ? { after } : {});
             const m = r.posts.find((p) => p.id === mid);
             if (m) {
-              await writeCache(c.env, id, k, m);
+              await writeCache(env, id, k, m);
               return m;
             }
             if (!(after = r.next)) break;
@@ -506,12 +531,12 @@ meta.get('/clients/:id/instagram/feed', async (c) => {
       }),
     )
   ).filter((x): x is FeedPost => !!x);
-  return c.json({
+  return {
     pinned: JSON.parse(pins?.today_pins || '[]') as string[],
-    posts: await Promise.all([...d.posts, ...extra].map(async (p) => ({ ...p, thumb: await proxied(c.env, o, p.thumb) }))),
-    profile: { ...d.profile, avatar: await proxied(c.env, o, d.profile.avatar) },
-  });
-});
+    posts: await Promise.all([...d.posts, ...extra].map(async (p) => ({ ...p, thumb: await proxied(env, o, p.thumb) }))),
+    profile: { ...d.profile, avatar: await proxied(env, o, d.profile.avatar) },
+  };
+}
 
 // Todas as publicações, de 30 em 30 (para escolher um fixado mais antigo): ?after=<cursor>
 meta.get('/clients/:id/instagram/media', async (c) => {
@@ -593,7 +618,10 @@ publicMeta.get('/public/r/:token', async (c) => {
   const m = c.req.query('m');
   const o = new URL(c.req.url).origin;
   c.header('Cache-Control', 'no-store');
-  return c.json(validMonth(m) ? await reportData(c.env, o, cl, monthPeriod(m!), m) : await reportData(c.env, o, cl, lastDays(30)));
+  if (validMonth(m)) return c.json(await reportData(c.env, o, cl, monthPeriod(m!), m));
+  // link "agenda e métricas": além dos números, o calendário (mês atual e o próximo) e o perfil hoje × em 30 dias
+  const [rep, agenda] = await Promise.all([reportData(c.env, o, cl, lastDays(30)), agendaData(c.env, o, cl)]);
+  return c.json({ ...rep, agenda });
 });
 
 publicMeta.get('/mimg', async (c) => {

@@ -15,7 +15,7 @@
 	export type PreviewPost = { id: string; title: string; format: string; status: string; publish_at: number | null; cover: string | null };
 	/** post que já está no Instagram (vem da Meta) */
 	export type RealPost = { id: string; format: string; permalink: string; thumb: string | null; timestamp: string };
-	/** plano: só os posts do portal · hoje: o feed real · 30d: os posts dos próximos 30 dias em cima do feed real */
+	/** plano: só os posts do portal · hoje: o feed real · 30d: os posts dos próximos dias (prop days) em cima do feed real */
 	export type PreviewMode = 'plano' | 'hoje' | '30d';
 
 	/** Grade do feed: os próximos 9 posts (o mais distante no alto, como o Instagram mostra) e, se faltar, os últimos já publicados */
@@ -32,7 +32,8 @@
 	import { api } from '#lib/api.ts';
 	import { pickImage, shrink } from '#lib/image.ts';
 	import { formatName } from '#lib/components/ScriptPanel.svelte';
-	import { onColor } from '#lib/brand.ts';
+	import { formatTint } from '#lib/brand.ts';
+	import { autosize } from '#lib/autosize.ts';
 
 	let {
 		profile = $bindable(),
@@ -42,6 +43,7 @@
 		real = null,
 		mode = 'plano',
 		palette = null,
+		days = 30,
 		oncover = () => {},
 		onsay = () => {}
 	}: {
@@ -54,6 +56,8 @@
 		mode?: PreviewMode;
 		/** cores da cliente para os posts agendados (uma por formato); sem elas, a paleta do πύλη */
 		palette?: string[] | null;
+		/** no modo "futuro": quantos dias à frente entram (7, 14 ou 30) */
+		days?: number;
 		oncover?: (id: string, url: string | null) => void;
 		onsay?: (m: string) => void;
 	} = $props();
@@ -85,7 +89,7 @@
 			const now = Date.now() / 1000;
 			// o que vai ao ar nos próximos 30 dias (o mais distante no alto), em cima do que já está no perfil
 			const next = posts
-				.filter((p) => p.publish_at && p.publish_at >= now && p.publish_at <= now + 30 * 86400 && p.format !== 'stories' && p.status !== 'descartado')
+				.filter((p) => p.publish_at && p.publish_at >= now && p.publish_at <= now + days * 86400 && p.format !== 'stories' && p.status !== 'descartado')
 				.sort((a, b) => b.publish_at! - a.publish_at!);
 			return [...next.map((p): Tile => ({ kind: 'plan', p })), ...real.slice(0, Math.max(6, 12 - next.length)).map((r): Tile => ({ kind: 'real', r }))];
 		}
@@ -133,12 +137,9 @@
 		await pin(`real:${r.id}`);
 		picker = null;
 	}
-	const FORMAT_ORDER = ['reels', 'carrossel', 'post', 'stories', 'outro'];
 	function tint(format: string) {
-		if (!palette?.length) return undefined;
-		const i = Math.max(0, FORMAT_ORDER.indexOf(format));
-		const c = palette[i % palette.length];
-		return `--fc: ${c}; --fc-ink: ${onColor(c)}`;
+		const t = formatTint(format, palette);
+		return t ? `--fc: ${t.bg}; --fc-ink: ${t.ink}` : undefined;
 	}
 	async function pin(ref: string) {
 		try {
@@ -230,7 +231,7 @@
 	<div class="bio">
 		{#if edit}
 			<input class="name" value={profile.name} placeholder="nome do perfil" onchange={(e) => save({ name: e.currentTarget.value })} />
-			<textarea rows="3" value={profile.bio} placeholder="bio (até 150 caracteres)" maxlength="300" onchange={(e) => save({ bio: e.currentTarget.value })}></textarea>
+			<textarea rows="2" use:autosize value={profile.bio} placeholder="bio (até 150 caracteres)" maxlength="300" onchange={(e) => save({ bio: e.currentTarget.value })}></textarea>
 			<input class="link" value={profile.link} placeholder="link na bio" onchange={(e) => save({ link: e.currentTarget.value })} />
 			{#if profile.bio.length > 150}<span class="over">{profile.bio.length}/150: o Instagram corta o resto</span>{/if}
 		{:else}
@@ -475,7 +476,8 @@
 		padding: 3px 0;
 		font: inherit;
 		color: inherit;
-		resize: vertical;
+		resize: none;
+		overflow: hidden; /* cresce com o texto (autosize), sem rolagem */
 	}
 	.bio .name {
 		font-weight: 700;

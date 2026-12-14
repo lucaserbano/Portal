@@ -150,6 +150,7 @@
 	// posts agendados da prévia com as cores da cliente (manual de marca, em perfil)
 	const palette = $derived(client ? brandPalette([client.brand_accent, client.brand_section, client.brand_question, client.brand_text, client.brand_bg]) : null);
 	let realFeed = $state<RealPost[] | null>(null);
+	let aheadDays = $state(30); // "em 7, 14 ou 30 dias"
 	// perfil como está hoje no Instagram (separado do perfil editável do "em 30 dias")
 	let todayProfile = $state<IgProfile | null>(null);
 	type RealProfile = Omit<IgProfile, 'pinned' | 'pinned_refs' | 'highlights'>;
@@ -384,6 +385,7 @@
 			real={realFeed}
 			{mode}
 			{palette}
+			days={aheadDays}
 			oncover={(id, url) => {
 				const t = themes.find((x) => x.id === id);
 				if (t) t.cover = url;
@@ -639,10 +641,10 @@
 		{#if instagram}
 			<section class="igwrap">
 				{#if realFeed && todayProfile}
-					<h2 class="label">perfil hoje × em 30 dias</h2>
+					<h2 class="label">perfil hoje × em {aheadDays} dias</h2>
 					<p class="meta">
-						À esquerda, o perfil real do Instagram; à direita, como fica com os posts agendados para os próximos 30 dias (filete vermelho). Use o alfinete de um post para
-						fixá-lo: no "hoje", marque os que já estão fixados no Instagram (a Meta não informa quais são); no "em 30 dias", escolha os que vão ficar fixados. Toque num
+						À esquerda, o perfil real do Instagram; à direita, como fica com os posts agendados para os próximos dias (filete vermelho). Use o alfinete de um post para
+						fixá-lo: no "hoje", marque os que já estão fixados no Instagram (a Meta não informa quais são); no da direita, escolha os que vão ficar fixados. Toque num
 						post agendado para enviar a capa.
 					</p>
 					<div class="igpair">
@@ -651,7 +653,11 @@
 							<IgPreview profile={todayProfile} handle={client.handle} posts={themes} real={realFeed} {cid} mode="hoje" {palette} onsay={say} />
 						</div>
 						<div>
-							<h3 class="label">em 30 dias</h3>
+							<h3 class="label ahead">
+								em
+								{#each [7, 14, 30] as d (d)}<button class:on={aheadDays === d} onclick={() => (aheadDays = d)}>{d}</button>{/each}
+								dias
+							</h3>
 							{@render preview('30d')}
 						</div>
 					</div>
@@ -1413,6 +1419,26 @@
 	}
 	.igpair h3 {
 		margin: 0 0 6px;
+	}
+	.ahead {
+		display: flex;
+		gap: 8px;
+		align-items: baseline;
+	}
+	.ahead button {
+		background: none;
+		border: 0;
+		padding: 0;
+		cursor: pointer;
+		color: var(--grey);
+		font: inherit;
+	}
+	.ahead button.on {
+		color: var(--black);
+		text-decoration: underline;
+		text-decoration-color: var(--accent);
+		text-decoration-thickness: 2px;
+		text-underline-offset: 4px;
 	}
 	@media (max-width: 900px) {
 		.igpair {

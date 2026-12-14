@@ -55,3 +55,11 @@ export function brandPalette(colors: (string | null | undefined)[]): string[] | 
 	};
 	return [...out.filter((c) => !plain(c)), ...out.filter(plain)];
 }
+
+const FORMAT_ORDER = ['reels', 'carrossel', 'post', 'stories', 'outro'];
+/** Cor (e cor do texto) de um formato na paleta da cliente; sem paleta, null */
+export function formatTint(format: string, palette: string[] | null | undefined) {
+	if (!palette?.length) return null;
+	const c = palette[Math.max(0, FORMAT_ORDER.indexOf(format)) % palette.length];
+	return { bg: c, ink: onColor(c) };
+}

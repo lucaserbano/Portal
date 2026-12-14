@@ -53,6 +53,12 @@ export type Report = {
 	posts: { title: string; format: string; status: string; publish_at: number; cover: string | null }[];
 	done: { title: string; done_at: number }[];
 	now: number;
+	/** só no link atual (sem mês fechado): calendário e prévia do perfil */
+	agenda?: {
+		themes: { id: string; title: string; format: string; status: string; publish_at: number | null; cover: string | null }[];
+		profile: import('#lib/components/IgPreview.svelte').IgProfile;
+		today: { posts: import('#lib/components/IgPreview.svelte').RealPost[]; profile: Omit<import('#lib/components/IgPreview.svelte').IgProfile, 'pinned' | 'pinned_refs' | 'highlights'>; pinned: string[] } | null;
+	};
 };
 
 const nf = new Intl.NumberFormat('pt-BR');
