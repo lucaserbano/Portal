@@ -70,7 +70,7 @@
 			const ref = profile.pinned_refs?.[i];
 			if (ref) {
 				const [k, id] = [ref.slice(0, 4), ref.slice(5)];
-				const r = k === 'real' ? real?.find((x) => x.id === id) : null;
+				const r = k === 'real' ? (real?.find((x) => x.id === id) ?? extra.find((x) => x.id === id)) : null;
 				const p = k === 'plan' ? posts.find((x) => x.id === id) : null;
 				if (r) out.push({ kind: 'real', r });
 				else if (p) out.push({ kind: 'plan', p });
@@ -91,7 +91,12 @@
 		}
 		return feedPosts(posts).map((p): Tile => ({ kind: 'plan', p }));
 	});
-	const grid = $derived(allTiles.filter((t) => !pinnedRefs.has(refOf(t))));
+	// a grade termina numa linha completa de 3 (corta só posts reais do fim, nunca os agendados)
+	const grid = $derived.by(() => {
+		const g = allTiles.filter((t) => !pinnedRefs.has(refOf(t)));
+		while ((pins.length + g.length) % 3 && g.length && g[g.length - 1].kind === 'real') g.pop();
+		return g;
+	});
 	// stories não entram na grade do feed: aparecem como aro na foto e numa linha à parte
 	const stories = $derived(
 		(mode === 'hoje' ? [] : posts)
@@ -99,6 +104,27 @@
 			.sort((a, b) => a.publish_at! - b.publish_at!)
 	);
 	const canPin = $derived(!!cid);
+	// escolher um fixado entre todas as publicações (inclusive as mais antigas), de 30 em 30
+	let extra = $state<RealPost[]>([]);
+	let picker = $state<{ posts: RealPost[]; next: string | null; loading: boolean } | null>(null);
+	async function morePosts() {
+		if (!picker) picker = { posts: [], next: null, loading: false };
+		picker.loading = true;
+		try {
+			const r = await api<{ posts: RealPost[]; next: string | null }>(`/clients/${cid}/instagram/media${picker.next ? `?after=${encodeURIComponent(picker.next)}` : ''}`);
+			picker.posts = [...picker.posts, ...r.posts];
+			picker.next = r.next;
+		} catch (e) {
+			onsay((e as Error).message);
+		} finally {
+			if (picker) picker.loading = false;
+		}
+	}
+	async function pickOld(r: RealPost) {
+		if (!real?.some((x) => x.id === r.id) && !extra.some((x) => x.id === r.id)) extra.push(r);
+		await pin(`real:${r.id}`);
+		picker = null;
+	}
 	const FORMAT_ORDER = ['reels', 'carrossel', 'post', 'stories', 'outro'];
 	function tint(format: string) {
 		if (!palette?.length) return undefined;
@@ -260,6 +286,28 @@
 			<p class="empty">{mode === 'hoje' ? 'Nenhum post no Instagram ainda.' : edit ? 'Dê uma data aos temas no calendário: os próximos 9 posts aparecem aqui. Toque num post para enviar a capa.' : 'Nenhum post agendado.'}</p>
 		{/if}
 	</div>
+	{#if canPin && real}
+		<div class="older">
+			{#if !picker}
+				<button class="link" disabled={pins.length >= 3} onclick={morePosts}>{pins.length >= 3 ? 'já são 3 fixados' : 'fixar um post mais antigo'}</button>
+			{:else}
+				<div class="ohead">
+					<span>escolha o post para fixar</span>
+					<button class="link" onclick={() => (picker = null)}>fechar</button>
+				</div>
+				<div class="ogrid">
+					{#each picker.posts as r (r.id)}
+						{@const on = pinnedRefs.has(`real:${r.id}`)}
+						<button class="opick" class:on disabled={on} onclick={() => pickOld(r)} title={new Date(r.timestamp).toLocaleDateString('pt-BR')}>
+							{#if r.thumb}<img src={r.thumb} alt="" loading="lazy" />{/if}
+							<span>{new Date(r.timestamp).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: '2-digit' })}</span>
+						</button>
+					{/each}
+				</div>
+				{#if picker.loading}<p class="ohint">carregando…</p>{:else if picker.next}<button class="link" onclick={morePosts}>carregar mais antigos</button>{/if}
+			{/if}
+		</div>
+	{/if}
 </div>
 
 {#snippet icon(format: string)}
@@ -579,6 +627,77 @@
 		cursor: pointer;
 		font-size: 14px;
 		line-height: 1;
+	}
+	.older {
+		padding: 10px 14px 14px;
+		border-top: 1px solid var(--grey-light);
+		display: grid;
+		gap: 8px;
+		justify-items: start;
+	}
+	.older .link {
+		background: none;
+		border: 0;
+		padding: 0;
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		cursor: pointer;
+		font: inherit;
+	}
+	.older .link:disabled {
+		color: var(--grey);
+		text-decoration: none;
+		cursor: default;
+	}
+	.ohead {
+		display: flex;
+		justify-content: space-between;
+		width: 100%;
+	}
+	.ogrid {
+		width: 100%;
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 2px;
+		max-height: 420px;
+		overflow-y: auto;
+	}
+	.opick {
+		position: relative;
+		aspect-ratio: 3 / 4;
+		padding: 0;
+		border: 0;
+		background: var(--grey-light);
+		cursor: pointer;
+		overflow: hidden;
+	}
+	.opick img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+	.opick span {
+		position: absolute;
+		left: 2px;
+		bottom: 2px;
+		background: rgb(0 0 0 / 0.6);
+		color: #fff;
+		font-size: 10px;
+		padding: 0 4px;
+	}
+	.opick:hover {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	.opick.on {
+		opacity: 0.35;
+		cursor: default;
+	}
+	.ohint {
+		margin: 0;
+		color: var(--grey);
 	}
 	.pinb {
 		position: absolute;

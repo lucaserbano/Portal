@@ -416,6 +416,16 @@ meta.post('/clients/:id/instagram/sync', async (c) => {
 
 // Perfil e feed reais do Instagram, como estão hoje (sem as edições da prévia), para o "hoje" × "em 30 dias"
 export type FeedPost = { id: string; format: 'reels' | 'carrossel' | 'post'; permalink: string; thumb: string | null; timestamp: string };
+const MEDIA_FIELDS = 'id,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,is_shared_to_feed';
+const toFeed = (m: Row): FeedPost => ({
+  id: m.id,
+  format: m.media_product_type === 'REELS' ? 'reels' : m.media_type === 'CAROUSEL_ALBUM' ? 'carrossel' : 'post',
+  permalink: m.permalink ?? '',
+  thumb: m.thumbnail_url ?? (m.media_type !== 'VIDEO' ? m.media_url : null) ?? null,
+  timestamp: m.timestamp,
+});
+// reels que não foram para o feed não aparecem na grade
+const feedOf = (data: unknown) => ((data ?? []) as Row[]).filter((m) => m.media_product_type !== 'STORY' && m.is_shared_to_feed !== false).map(toFeed);
 type RealProfile = { name: string; bio: string; link: string; followers: string; following: string; posts_count: string; avatar: string | null };
 meta.get('/clients/:id/instagram/feed', async (c) => {
   const id = c.req.param('id');
@@ -428,23 +438,11 @@ meta.get('/clients/:id/instagram/feed', async (c) => {
     try {
       const n = (v: unknown) => (v === undefined || v === null ? '' : String(v));
       const [j, pr] = await Promise.all([
-        graph(c.env, `${cl.ig_user_id}/media`, {
-          fields: 'id,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,is_shared_to_feed',
-          limit: 30,
-        }),
+        graph(c.env, `${cl.ig_user_id}/media`, { fields: MEDIA_FIELDS, limit: 30 }),
         graph(c.env, cl.ig_user_id, { fields: 'name,biography,website,followers_count,follows_count,media_count,profile_picture_url' }),
       ]);
       d = {
-        posts: ((j.data ?? []) as Row[])
-          // reels que não foram para o feed não aparecem na grade
-          .filter((m) => m.media_product_type !== 'STORY' && m.is_shared_to_feed !== false)
-          .map((m) => ({
-            id: m.id,
-            format: m.media_product_type === 'REELS' ? 'reels' : m.media_type === 'CAROUSEL_ALBUM' ? 'carrossel' : 'post',
-            permalink: m.permalink ?? '',
-            thumb: m.thumbnail_url ?? (m.media_type !== 'VIDEO' ? m.media_url : null) ?? null,
-            timestamp: m.timestamp,
-          })),
+        posts: feedOf(j.data),
         profile: {
           name: n(pr.name),
           bio: n(pr.biography),
@@ -461,12 +459,51 @@ meta.get('/clients/:id/instagram/feed', async (c) => {
     }
   }
   const o = new URL(c.req.url).origin;
-  const pins = await c.env.DB.prepare('SELECT today_pins FROM ig_profiles WHERE client_id = ?').bind(id).first<Row>();
+  const pins = await c.env.DB.prepare('SELECT today_pins, pinned_json FROM ig_profiles WHERE client_id = ?').bind(id).first<Row>();
+  // fixados mais antigos que os últimos 30 posts: busca cada um (guardado por 1 h) e põe no fim da lista
+  const refs = [
+    ...(JSON.parse(pins?.today_pins || '[]') as string[]),
+    ...(JSON.parse(pins?.pinned_json || '[]') as Row[]).map((x) => (x && typeof x.ref === 'string' ? x.ref : '')),
+  ].filter((r) => r.startsWith('real:'));
+  const missing = [...new Set(refs.map((r) => r.slice(5)))].filter((mid) => !d!.posts.some((p) => p.id === mid)).slice(0, 6);
+  const extra = (
+    await Promise.all(
+      missing.map(async (mid) => {
+        const k = `media:${mid}`;
+        const h = await readCache(c.env, id, k);
+        if (h && h.fetched_at > now() - 3600) return JSON.parse(h.json) as FeedPost;
+        try {
+          const m = toFeed(await graph(c.env, mid, { fields: MEDIA_FIELDS }));
+          await writeCache(c.env, id, k, m);
+          return m;
+        } catch {
+          return null;
+        }
+      }),
+    )
+  ).filter((x): x is FeedPost => !!x);
   return c.json({
     pinned: JSON.parse(pins?.today_pins || '[]') as string[],
-    posts: await Promise.all(d.posts.map(async (p) => ({ ...p, thumb: await proxied(c.env, o, p.thumb) }))),
+    posts: await Promise.all([...d.posts, ...extra].map(async (p) => ({ ...p, thumb: await proxied(c.env, o, p.thumb) }))),
     profile: { ...d.profile, avatar: await proxied(c.env, o, d.profile.avatar) },
   });
+});
+
+// Todas as publicações, de 30 em 30 (para escolher um fixado mais antigo): ?after=<cursor>
+meta.get('/clients/:id/instagram/media', async (c) => {
+  const cl = await c.env.DB.prepare('SELECT ig_user_id FROM clients WHERE id = ?').bind(c.req.param('id')).first<Row>();
+  if (!cl?.ig_user_id || !metaReady(c.env)) return c.json({ error: 'Escolha a conta do Instagram do cliente primeiro.' }, 400);
+  const after = c.req.query('after');
+  try {
+    const j = await graph(c.env, `${cl.ig_user_id}/media`, { fields: MEDIA_FIELDS, limit: 30, ...(after ? { after } : {}) });
+    const o = new URL(c.req.url).origin;
+    return c.json({
+      posts: await Promise.all(feedOf(j.data).map(async (p) => ({ ...p, thumb: await proxied(c.env, o, p.thumb) }))),
+      next: j.paging?.next ? (j.paging?.cursors?.after ?? null) : null,
+    });
+  } catch (e) {
+    return c.json({ error: `A Meta recusou: ${(e as Error).message}` }, 502);
+  }
 });
 
 export async function syncProfile(env: Env, cid: string, ig: string, withAvatar: boolean) {
