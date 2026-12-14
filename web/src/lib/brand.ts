@@ -37,3 +37,21 @@ export function onColor(hex: string) {
 	const L = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
 	return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? '#000000' : '#ffffff';
 }
+
+/** Cores da cliente para os posts agendados da prévia: uma por formato (reels, carrossel, post, stories, outro).
+ *  Usa as cores do manual de marca sem repetir; sem cores definidas, devolve null (fica a paleta do πύλη). */
+export function brandPalette(colors: (string | null | undefined)[]): string[] | null {
+	const out: string[] = [];
+	for (const c of colors) {
+		const v = c?.trim().toLowerCase();
+		if (v && /^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(v) && !out.includes(v)) out.push(v);
+	}
+	if (!out.length) return null;
+	// cores de verdade primeiro; branco e preto (quase sempre o fundo e o texto) só no fim
+	const plain = (h: string) => {
+		const x = h.length === 4 ? [...h.slice(1)].map((c) => c + c).join('') : h.slice(1);
+		const [r, g, b] = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16));
+		return Math.max(r, g, b) - Math.min(r, g, b) < 24 && (r > 225 || r < 30);
+	};
+	return [...out.filter((c) => !plain(c)), ...out.filter(plain)];
+}

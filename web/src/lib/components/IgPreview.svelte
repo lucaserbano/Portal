@@ -8,6 +8,8 @@
 		posts_count: string;
 		avatar: string | null;
 		pinned: (string | null)[];
+		/** fixados escolhidos entre os posts: 'real:<id do Instagram>' ou 'plan:<id do tema>' (null = imagem enviada ou vazio) */
+		pinned_refs?: (string | null)[];
 		highlights: { title: string; cover: string | null }[];
 	};
 	export type PreviewPost = { id: string; title: string; format: string; status: string; publish_at: number | null; cover: string | null };
@@ -30,6 +32,7 @@
 	import { api } from '#lib/api.ts';
 	import { pickImage, shrink } from '#lib/image.ts';
 	import { formatName } from '#lib/components/ScriptPanel.svelte';
+	import { onColor } from '#lib/brand.ts';
 
 	let {
 		profile = $bindable(),
@@ -38,6 +41,7 @@
 		cid = null,
 		real = null,
 		mode = 'plano',
+		palette = null,
 		oncover = () => {},
 		onsay = () => {}
 	}: {
@@ -48,14 +52,34 @@
 		cid?: string | null;
 		real?: RealPost[] | null;
 		mode?: PreviewMode;
+		/** cores da cliente para os posts agendados (uma por formato); sem elas, a paleta do πύλη */
+		palette?: string[] | null;
 		oncover?: (id: string, url: string | null) => void;
 		onsay?: (m: string) => void;
 	} = $props();
 
-	const edit = $derived(!!cid);
+	// no "hoje" o perfil é o real: só dá para marcar os fixados (a Meta não informa quais são)
+	const edit = $derived(!!cid && mode !== 'hoje');
 	const user = $derived(handle.replace(/^@/, '').trim() || 'perfil');
-	type Tile = { kind: 'plan'; p: PreviewPost } | { kind: 'real'; r: RealPost };
-	const grid = $derived.by((): Tile[] => {
+	type Tile = { kind: 'plan'; p: PreviewPost } | { kind: 'real'; r: RealPost } | { kind: 'upload'; url: string; i: number };
+	const refOf = (t: Tile) => (t.kind === 'plan' ? `plan:${t.p.id}` : t.kind === 'real' ? `real:${t.r.id}` : `upload:${t.i}`);
+	// fixados: um post escolhido (do feed real ou agendado) ou uma imagem enviada antes
+	const pins = $derived.by((): Tile[] => {
+		const out: Tile[] = [];
+		profile.pinned.forEach((url, i) => {
+			const ref = profile.pinned_refs?.[i];
+			if (ref) {
+				const [k, id] = [ref.slice(0, 4), ref.slice(5)];
+				const r = k === 'real' ? real?.find((x) => x.id === id) : null;
+				const p = k === 'plan' ? posts.find((x) => x.id === id) : null;
+				if (r) out.push({ kind: 'real', r });
+				else if (p) out.push({ kind: 'plan', p });
+			} else if (url) out.push({ kind: 'upload', url, i });
+		});
+		return out;
+	});
+	const pinnedRefs = $derived(new Set(pins.map(refOf)));
+	const allTiles = $derived.by((): Tile[] => {
 		if (mode === 'hoje') return (real ?? []).slice(0, 12).map((r) => ({ kind: 'real', r }));
 		if (mode === '30d' && real) {
 			const now = Date.now() / 1000;
@@ -65,15 +89,33 @@
 				.sort((a, b) => b.publish_at! - a.publish_at!);
 			return [...next.map((p): Tile => ({ kind: 'plan', p })), ...real.slice(0, Math.max(6, 12 - next.length)).map((r): Tile => ({ kind: 'real', r }))];
 		}
-		return feedPosts(posts).map((p) => ({ kind: 'plan', p }));
+		return feedPosts(posts).map((p): Tile => ({ kind: 'plan', p }));
 	});
+	const grid = $derived(allTiles.filter((t) => !pinnedRefs.has(refOf(t))));
 	// stories não entram na grade do feed: aparecem como aro na foto e numa linha à parte
 	const stories = $derived(
 		(mode === 'hoje' ? [] : posts)
 			.filter((p) => p.format === 'stories' && p.publish_at && p.publish_at >= Date.now() / 1000 && p.status !== 'descartado')
 			.sort((a, b) => a.publish_at! - b.publish_at!)
 	);
-	const pinned = $derived(profile.pinned.map((url, i) => ({ url, i })).filter((p) => edit || p.url));
+	const canPin = $derived(!!cid);
+	const FORMAT_ORDER = ['reels', 'carrossel', 'post', 'stories', 'outro'];
+	function tint(format: string) {
+		if (!palette?.length) return undefined;
+		const i = Math.max(0, FORMAT_ORDER.indexOf(format));
+		const c = palette[i % palette.length];
+		return `--fc: ${c}; --fc-ink: ${onColor(c)}`;
+	}
+	async function pin(ref: string) {
+		try {
+			if (mode === 'hoje') {
+				const r = await api<{ pinned_refs: string[] }>(`/clients/${cid}/instagram`, { method: 'PATCH', body: JSON.stringify({ pin_today: ref }) });
+				profile = { ...profile, pinned: [null, null, null], pinned_refs: r.pinned_refs };
+			} else profile = await api<IgProfile>(`/clients/${cid}/instagram`, { method: 'PATCH', body: JSON.stringify({ pin: ref }) });
+		} catch (e) {
+			onsay((e as Error).message);
+		}
+	}
 	let busy = $state<string | null>(null);
 
 	const day = (t: number | null) => (t ? new Date(t * 1000).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '') : '');
@@ -208,55 +250,61 @@
 	</nav>
 
 	<div class="grid">
-		{#each pinned as p (p.i)}
-			<div class="cell">
-				<button class="tile" disabled={!edit} onclick={() => slotImage(`pinned:${p.i}`)} aria-label="Post fixado {p.i + 1}">
-					{#if p.url}<img src={p.url} alt="" />{:else}<span class="ph">+ fixado {p.i + 1}</span>{/if}
-					{#if busy === `pinned:${p.i}`}<span class="busy">…</span>{/if}
-				</button>
-				<svg class="ico pin" viewBox="0 0 24 24" aria-label="fixado"><path d="M14 3l7 7-3 1-4 4 1 5-2 1-4-4-5 5-1-1 5-5-4-4 1-2 5 1 4-4z" /></svg>
-				{#if edit && p.url}<button class="x" onclick={() => removeSlot(`pinned:${p.i}`)} aria-label="Tirar fixado">×</button>{/if}
-			</div>
+		{#each pins as t (refOf(t))}
+			{@render tile(t, true)}
 		{/each}
-		{#each grid as g (g.kind + (g.kind === 'plan' ? g.p.id : g.r.id))}
-			{#if g.kind === 'real'}
-				{@const r = g.r}
-				<div class="cell real">
-					<a class="tile" href={r.permalink} target="_blank" rel="noopener" aria-label="Abrir post no Instagram">
-						{#if r.thumb}<img src={r.thumb} alt="" loading="lazy" />{:else}<span class="ph">post</span>{/if}
-					</a>
-					{#if r.format === 'reels'}
-						<svg class="ico" viewBox="0 0 24 24" aria-label="reels"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M10 9l5 3-5 3z" /></svg>
-					{:else if r.format === 'carrossel'}
-						<svg class="ico" viewBox="0 0 24 24" aria-label="carrossel"><rect x="7" y="3" width="14" height="14" /><path d="M3 7v14h14" /></svg>
-					{/if}
-				</div>
-			{:else}
-				{@const p = g.p}
-				<div class="cell" class:novo={mode === '30d'}>
-					<button class="tile" disabled={!edit} onclick={() => cover(p)} data-f={p.format} aria-label="Capa de {p.title}">
-						{#if p.cover}
-							<img src={p.cover} alt="" />
-						{:else}
-							<span class="ph post"><b>{formatName(p.format)}</b>{p.title}</span>
-						{/if}
-						{#if busy === p.id}<span class="busy">…</span>{/if}
-					</button>
-					{#if p.format === 'reels'}
-						<svg class="ico" viewBox="0 0 24 24" aria-label="reels"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M10 9l5 3-5 3z" /></svg>
-					{:else if p.format === 'carrossel'}
-						<svg class="ico" viewBox="0 0 24 24" aria-label="carrossel"><rect x="7" y="3" width="14" height="14" /><path d="M3 7v14h14" /></svg>
-					{/if}
-					{#if edit || mode === '30d'}<span class="when">{day(p.publish_at)}</span>{/if}
-					{#if edit && p.cover}<button class="x" onclick={() => removeCover(p)} aria-label="Tirar capa">×</button>{/if}
-				</div>
-			{/if}
+		{#each grid as t (refOf(t))}
+			{@render tile(t, false)}
 		{/each}
-		{#if !grid.length}
+		{#if !grid.length && !pins.length}
 			<p class="empty">{mode === 'hoje' ? 'Nenhum post no Instagram ainda.' : edit ? 'Dê uma data aos temas no calendário: os próximos 9 posts aparecem aqui. Toque num post para enviar a capa.' : 'Nenhum post agendado.'}</p>
 		{/if}
 	</div>
 </div>
+
+{#snippet icon(format: string)}
+	{#if format === 'reels'}
+		<svg class="ico" viewBox="0 0 24 24" aria-label="reels"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M10 9l5 3-5 3z" /></svg>
+	{:else if format === 'carrossel'}
+		<svg class="ico" viewBox="0 0 24 24" aria-label="carrossel"><rect x="7" y="3" width="14" height="14" /><path d="M3 7v14h14" /></svg>
+	{/if}
+{/snippet}
+
+{#snippet tile(t: Tile, fixed: boolean)}
+	<div class="cell" class:novo={mode === '30d' && t.kind === 'plan'}>
+		{#if t.kind === 'upload'}
+			<span class="tile"><img src={t.url} alt="" /></span>
+		{:else if t.kind === 'real'}
+			<a class="tile" href={t.r.permalink} target="_blank" rel="noopener" aria-label="Abrir post no Instagram">
+				{#if t.r.thumb}<img src={t.r.thumb} alt="" loading="lazy" />{:else}<span class="ph">post</span>{/if}
+			</a>
+		{:else}
+			<button class="tile" disabled={!edit} onclick={() => cover(t.p)} data-f={t.p.format} style={tint(t.p.format)} aria-label="Capa de {t.p.title}">
+				{#if t.p.cover}
+					<img src={t.p.cover} alt="" />
+				{:else}
+					<span class="ph post"><b>{formatName(t.p.format)}</b>{t.p.title}</span>
+				{/if}
+				{#if busy === t.p.id}<span class="busy">…</span>{/if}
+			</button>
+			{#if edit || mode === '30d'}<span class="when">{day(t.p.publish_at)}</span>{/if}
+		{/if}
+		{#if fixed}
+			<svg class="ico pin" viewBox="0 0 24 24" aria-label="fixado"><path d="M14 3l7 7-3 1-4 4 1 5-2 1-4-4-5 5-1-1 5-5-4-4 1-2 5 1 4-4z" /></svg>
+		{:else}
+			{@render icon(t.kind === 'plan' ? t.p.format : t.kind === 'real' ? t.r.format : '')}
+		{/if}
+		{#if canPin && fixed}
+			<button class="x" onclick={() => (t.kind === 'upload' ? removeSlot(`pinned:${t.i}`) : pin(refOf(t)))} aria-label="Desafixar">×</button>
+		{:else if canPin && pins.length < 3}
+			<button class="pinb" onclick={() => pin(refOf(t))} aria-label="Fixar no perfil" title="fixar no perfil"
+				><svg viewBox="0 0 24 24"><path d="M14 3l7 7-3 1-4 4 1 5-2 1-4-4-5 5-1-1 5-5-4-4 1-2 5 1 4-4z" /></svg></button
+			>
+		{:else if edit && t.kind === 'plan' && t.p.cover}
+			<button class="x" onclick={() => removeCover(t.p)} aria-label="Tirar capa">×</button>
+		{/if}
+	</div>
+{/snippet}
 
 <style>
 	/* imitação simples do perfil (fonte do sistema, como no app), dentro da moldura do portal */
@@ -532,6 +580,26 @@
 		font-size: 14px;
 		line-height: 1;
 	}
+	.pinb {
+		position: absolute;
+		bottom: 4px;
+		left: 4px;
+		width: 26px;
+		height: 26px;
+		padding: 5px;
+		border: 0;
+		background: rgb(0 0 0 / 0.65);
+		cursor: pointer;
+	}
+	.pinb svg {
+		display: block;
+		width: 100%;
+		height: 100%;
+		fill: #fff;
+	}
+	.pinb:hover {
+		background: var(--accent);
+	}
 	.hl .x {
 		top: 0;
 		right: 0;
@@ -545,7 +613,11 @@
 		.x {
 			opacity: 0;
 		}
+		.pinb {
+			opacity: 0;
+		}
 		.cell:hover .x,
+		.cell:hover .pinb,
 		.hl:hover .x {
 			opacity: 1;
 		}

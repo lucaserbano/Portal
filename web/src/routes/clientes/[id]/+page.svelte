@@ -10,6 +10,7 @@
 	import Destination from '#lib/components/Destination.svelte';
 	import EditorialCalendar from '#lib/components/EditorialCalendar.svelte';
 	import IgPreview, { type IgProfile, type RealPost } from '#lib/components/IgPreview.svelte';
+	import { brandPalette } from '#lib/brand.ts';
 	import ApprovalsTab from '#lib/components/ApprovalsTab.svelte';
 	import MetaPanel from '#lib/components/MetaPanel.svelte';
 	import { fromInput, toInput } from '#lib/model.ts';
@@ -146,10 +147,19 @@
 	let bulkPillar = $state(''); // '' = o que vier em cada linha
 	let themeFilter = $state<string>('abertos'); // status
 	// feed real do Instagram (só com a conta do cliente conectada na Meta)
+	// posts agendados da prévia com as cores da cliente (manual de marca, em perfil)
+	const palette = $derived(client ? brandPalette([client.brand_accent, client.brand_section, client.brand_question, client.brand_text, client.brand_bg]) : null);
 	let realFeed = $state<RealPost[] | null>(null);
+	// perfil como está hoje no Instagram (separado do perfil editável do "em 30 dias")
+	let todayProfile = $state<IgProfile | null>(null);
+	type RealProfile = Omit<IgProfile, 'pinned' | 'pinned_refs' | 'highlights'>;
 	async function loadFeed(fresh = false) {
 		try {
-			realFeed = (await api<{ posts: RealPost[] | null }>(`/clients/${cid}/instagram/feed${fresh ? '?fresh=1' : ''}`)).posts;
+			const d = await api<{ posts: RealPost[] | null; profile: RealProfile | null; pinned?: string[] }>(`/clients/${cid}/instagram/feed${fresh ? '?fresh=1' : ''}`);
+			realFeed = d.posts;
+			todayProfile = d.profile ? { ...d.profile, highlights: [], pinned: [null, null, null], pinned_refs: d.pinned ?? [] } : null;
+			// sem foto enviada, o "em 30 dias" mostra a foto real do perfil
+			if (instagram && !instagram.avatar && d.profile?.avatar) instagram.avatar = d.profile.avatar;
 		} catch {
 			/* fica sem o feed real: a prévia mostra só o planejado */
 		}
@@ -373,6 +383,7 @@
 			{cid}
 			real={realFeed}
 			{mode}
+			{palette}
 			oncover={(id, url) => {
 				const t = themes.find((x) => x.id === id);
 				if (t) t.cover = url;
@@ -627,16 +638,17 @@
 		/>
 		{#if instagram}
 			<section class="igwrap">
-				{#if realFeed}
+				{#if realFeed && todayProfile}
 					<h2 class="label">perfil hoje × em 30 dias</h2>
 					<p class="meta">
-						À esquerda, o feed real do Instagram. À direita, como fica com os posts agendados para os próximos 30 dias (filete vermelho) em cima dele. Toque num post agendado
-						para enviar a capa.
+						À esquerda, o perfil real do Instagram; à direita, como fica com os posts agendados para os próximos 30 dias (filete vermelho). Use o alfinete de um post para
+						fixá-lo: no "hoje", marque os que já estão fixados no Instagram (a Meta não informa quais são); no "em 30 dias", escolha os que vão ficar fixados. Toque num
+						post agendado para enviar a capa.
 					</p>
 					<div class="igpair">
 						<div>
 							<h3 class="label">hoje</h3>
-							<IgPreview profile={instagram} handle={client.handle} posts={themes} real={realFeed} mode="hoje" />
+							<IgPreview profile={todayProfile} handle={client.handle} posts={themes} real={realFeed} {cid} mode="hoje" {palette} onsay={say} />
 						</div>
 						<div>
 							<h3 class="label">em 30 dias</h3>

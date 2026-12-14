@@ -6,7 +6,9 @@ import { syncPosts } from './caldav';
 
 const now = () => Math.floor(Date.now() / 1000);
 type Row = Record<string, any>;
+// fixado: imagem enviada ({ key, size }) ou um post escolhido ({ ref: 'real:<id do Instagram>' | 'plan:<id do tema>' })
 type Img = { key: string; size: number } | null;
+type Pin = Img | { ref: string };
 type Highlight = { title: string; key: string | null; size: number };
 
 export const editorial = new Hono<{ Bindings: Env }>();
@@ -80,8 +82,8 @@ async function saveProfile(env: Env, p: Row) {
     .bind(p.client_id, p.name, p.bio, p.link, p.followers, p.following, p.posts_count, p.avatar_key ?? null, p.avatar_size ?? 0, p.pinned_json, p.highlights_json, now())
     .run();
 }
-const pinnedOf = (p: Row): Img[] => {
-  const a = JSON.parse(p.pinned_json || '[]') as Img[];
+const pinnedOf = (p: Row): Pin[] => {
+  const a = JSON.parse(p.pinned_json || '[]') as Pin[];
   return [0, 1, 2].map((i) => a[i] ?? null);
 };
 const highlightsOf = (p: Row): Highlight[] => JSON.parse(p.highlights_json || '[]');
@@ -98,7 +100,8 @@ export async function publicProfile(env: Env, origin: string, cid: string) {
     following: p.following,
     posts_count: p.posts_count,
     avatar: await url(p.avatar_key),
-    pinned: await Promise.all(pinnedOf(p).map((x) => url(x?.key))),
+    pinned: await Promise.all(pinnedOf(p).map((x) => url(x && 'key' in x ? x.key : null))),
+    pinned_refs: pinnedOf(p).map((x) => (x && 'ref' in x ? x.ref : null)),
     highlights: await Promise.all(highlightsOf(p).map(async (h) => ({ title: h.title, cover: await url(h.key) }))),
   };
 }
@@ -117,6 +120,31 @@ editorial.patch('/clients/:id/instagram', async (c) => {
     const hs = highlightsOf(p);
     b.highlight_titles.forEach((t: unknown, i: number) => hs[i] && (hs[i].title = String(t ?? '').slice(0, 30)));
     p.highlights_json = JSON.stringify(hs);
+  }
+  // fixados do perfil real ("hoje"): { pin_today: 'real:<id>' } liga/desliga (até 3); coluna à parte, não mexe no "em 30 dias"
+  if (typeof b.pin_today === 'string' && /^real:[\w-]{1,80}$/.test(b.pin_today)) {
+    const row = await c.env.DB.prepare('SELECT today_pins FROM ig_profiles WHERE client_id = ?').bind(cid).first<Row>();
+    let list = JSON.parse(row?.today_pins || '[]') as string[];
+    if (list.includes(b.pin_today)) list = list.filter((x) => x !== b.pin_today);
+    else if (list.length >= 3) return c.json({ error: 'Já são 3 fixados: desafixe um antes.' }, 400);
+    else list.push(b.pin_today);
+    if (!row) await saveProfile(c.env, p);
+    await c.env.DB.prepare('UPDATE ig_profiles SET today_pins = ? WHERE client_id = ?').bind(JSON.stringify(list), cid).run();
+    return c.json({ pinned_refs: list });
+  }
+  // fixar/desafixar um post: { pin: 'real:<id>' | 'plan:<id>' } (até 3 fixados)
+  if (typeof b.pin === 'string' && /^(real|plan):[\w-]{1,80}$/.test(b.pin)) {
+    const pinned = pinnedOf(p);
+    const at = pinned.findIndex((x) => x && 'ref' in x && x.ref === b.pin);
+    if (at >= 0) pinned[at] = null;
+    else {
+      const free = pinned.findIndex((x) => !x);
+      if (free < 0) return c.json({ error: 'Já são 3 fixados: desafixe um antes.' }, 400);
+      pinned[free] = { ref: b.pin };
+    }
+    p.pinned_json = JSON.stringify(pinned);
+    await saveProfile(c.env, p);
+    return c.json(await publicProfile(c.env, new URL(c.req.url).origin, cid));
   }
   await saveProfile(c.env, p);
   return c.json({ ok: true });
@@ -140,7 +168,8 @@ editorial.post('/clients/:id/instagram/image', async (c) => {
   if (kind === 'avatar') old = { key: p.avatar_key, size: p.avatar_size ?? 0 };
   else if (kind === 'pinned') {
     if (!(n >= 0 && n <= 2)) return c.json({ error: 'Fixado inválido.' }, 400);
-    old = pinned[n] ? { ...pinned[n]! } : null;
+    const cur = pinned[n];
+    old = cur && 'key' in cur ? { ...cur } : null;
   } else if (arg !== 'new') {
     if (!hs[n]) return c.json({ error: 'Destaque inválido.' }, 400);
     old = { key: hs[n].key, size: hs[n].size };
@@ -149,7 +178,7 @@ editorial.post('/clients/:id/instagram/image', async (c) => {
   const r = await putImage(c, `clients/${cid}/ig/${kind}-${rand()}`, old?.size ?? 0);
   if (r instanceof Response) return r;
   if (kind === 'avatar') (p.avatar_key = r.key), (p.avatar_size = r.size);
-  else if (kind === 'pinned') pinned[n] = r;
+  else if (kind === 'pinned') pinned[n] = r as Img;
   else if (arg === 'new') hs.push({ title: title || 'destaque', key: r.key, size: r.size });
   else hs[n] = { ...hs[n], key: r.key, size: r.size };
   p.pinned_json = JSON.stringify(pinned);
@@ -172,7 +201,11 @@ editorial.delete('/clients/:id/instagram/image', async (c) => {
   const n = Number(arg);
   let key: string | null = null;
   if (kind === 'avatar') (key = p.avatar_key), (p.avatar_key = null), (p.avatar_size = 0);
-  else if (kind === 'pinned' && pinned[n]) (key = pinned[n]!.key), (pinned[n] = null);
+  else if (kind === 'pinned' && pinned[n]) {
+    const cur = pinned[n]!;
+    key = 'key' in cur ? cur.key : null;
+    pinned[n] = null;
+  }
   else if (kind === 'highlight' && hs[n]) (key = hs[n].key), hs.splice(n, 1);
   p.pinned_json = JSON.stringify(pinned);
   p.highlights_json = JSON.stringify(hs);

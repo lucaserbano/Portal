@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Página pública: o cliente aprova os temas do mês ou os posts prontos
 	import { page } from '$app/state';
-	import { applyBrand, type Brand } from '#lib/brand.ts';
+	import { applyBrand, brandPalette, type Brand } from '#lib/brand.ts';
 	import { formatName } from '#lib/components/ScriptPanel.svelte';
 	import IgPreview, { type IgProfile, type PreviewPost } from '#lib/components/IgPreview.svelte';
 
@@ -153,7 +153,12 @@
 		{#if data.feed}
 			<section class="feed">
 				<h2 class="label">como o feed vai ficar</h2>
-				<IgPreview profile={data.feed.profile} handle={data.feed.handle} posts={data.feed.posts} />
+				<IgPreview
+					profile={data.feed.profile}
+					handle={data.feed.handle}
+					posts={data.feed.posts}
+					palette={data.brand ? brandPalette([data.brand.accent, data.brand.section, data.brand.question, data.brand.text, data.brand.bg]) : null}
+				/>
 			</section>
 		{/if}
 
