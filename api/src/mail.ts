@@ -1,15 +1,37 @@
-// E-mail de aviso para o dono do portal (Resend, plano grátis)
+// E-mails do portal (Resend): avisos para o dono e mensagens para clientes
 import type { Env } from './index';
 
 export const mailReady = (env: Env) => !!(env.RESEND_API_KEY && env.NOTIFY_EMAIL);
 
-export async function sendMail(env: Env, subject: string, text: string) {
-  if (!mailReady(env)) return false;
+export type Mail = {
+  /** sem destinatário = aviso para o dono (NOTIFY_EMAIL) */
+  to?: string;
+  subject: string;
+  text: string;
+  html?: string;
+  replyTo?: string;
+  attachments?: { filename: string; content: string }[];
+};
+
+const b64 = (s: string) => btoa(Array.from(new TextEncoder().encode(s), (b) => String.fromCharCode(b)).join(''));
+
+export async function sendMail(env: Env, m: Mail) {
+  const to = m.to ?? env.NOTIFY_EMAIL;
+  if (!env.RESEND_API_KEY || !to) return false;
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: 'πύλη <onboarding@resend.dev>', to: [env.NOTIFY_EMAIL], subject, text }),
+    body: JSON.stringify({
+      // o remetente próprio (MAIL_FROM) só funciona com o domínio verificado no Resend
+      from: env.MAIL_FROM || 'πύλη <onboarding@resend.dev>',
+      to: [to],
+      subject: m.subject.replace(/\s+/g, ' ').slice(0, 300),
+      text: m.text,
+      html: m.html,
+      reply_to: m.replyTo,
+      attachments: m.attachments?.map((a) => ({ filename: a.filename, content: b64(a.content) })),
+    }),
   });
-  if (!r.ok) console.log('resend', r.status, await r.text());
+  if (!r.ok) console.log(JSON.stringify({ onde: 'email', status: r.status, erro: await r.text() }));
   return r.ok;
 }

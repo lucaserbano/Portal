@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import { widgetScript } from '#lib/scriptable.ts';
+	import Devices from '#lib/components/Devices.svelte';
 
-	const API = import.meta.env.VITE_API_URL as string;
-	// endereço do portal (o BASE_URL pode ser relativo, "./"; juntar direto com a origem gerava "github.io./")
-	const SITE = new URL(import.meta.env.BASE_URL || '/', location.href).href;
+	const SITE = location.origin + '/';
 	let active = $state<boolean | null>(null);
 	let script = $state('');
 	let copied = $state('');
@@ -31,7 +30,7 @@
 		copied = what;
 		setTimeout(() => (copied = ''), 1800);
 	}
-	const mcpUrl = `${API}/mcp`;
+	const mcpUrl = `${location.origin}/mcp`;
 </script>
 
 <section class="head">
@@ -85,6 +84,12 @@
 		</ol>
 		<p class="meta">O conector vale também no app do iPhone, depois de adicionado pelo site. Para desconectar, remova-o nas configurações do Claude.</p>
 	</section>
+
+	<section class="block">
+		<h2 class="title-lg">Aparelhos conectados</h2>
+		<p class="label">Onde o portal está aberto. Se não reconhecer algum, encerre e troque a senha.</p>
+		<Devices />
+	</section>
 </div>
 
 <style>
@@ -113,10 +118,10 @@
 		gap: 12px;
 		font-size: var(--t-sm);
 	}
-	.steps li {
-		display: grid;
-		gap: 6px;
-		justify-items: start;
+	.steps .btn,
+	.steps .url {
+		display: block;
+		margin-top: 6px;
 	}
 	.steps b {
 		font-weight: 600;

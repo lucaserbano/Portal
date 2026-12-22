@@ -21,6 +21,9 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array) {
   return diff === 0;
 }
 
+/** Compara dois textos sem revelar, pelo tempo de resposta, até onde eles coincidem */
+export const sameText = (a: string, b: string) => timingSafeEqual(enc.encode(a), enc.encode(b));
+
 export async function verifyPassword(password: string, stored: string) {
   const [scheme, iter, salt, hash] = stored.split('$');
   if (scheme !== 'pbkdf2' || !iter || !salt || !hash) return false;

@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import type { Env } from './index';
 import { brandOf, signedUrl } from './files';
 import { sha256 } from './auth';
+import { humanCheck } from './turnstile';
 import { sendMail, mailReady } from './mail';
 import { publicProfile, syncPostsLater } from './editorial';
 
@@ -87,7 +88,7 @@ export const approvals = new Hono<{ Bindings: Env }>();
 
 approvals.get('/clients/:id/approvals', async (c) => {
   const rows = (await c.env.DB.prepare('SELECT * FROM approvals WHERE client_id = ? ORDER BY created_at DESC').bind(c.req.param('id')).all<Row>()).results;
-  return c.json({ approvals: rows.map((a) => ({ ...summary(a), url: `${c.env.SITE_URL}/a/${a.token}` })), email_ready: mailReady(c.env) });
+  return c.json({ approvals: rows.map((a) => ({ ...summary(a), url: `${c.env.CLIENT_URL}/a/${a.token}` })), email_ready: mailReady(c.env) });
 });
 
 // { title?, intro?, theme_ids: [] } — cada tema entra como "tema" (sem roteiro) ou "post" (com roteiro)
@@ -123,7 +124,7 @@ approvals.post('/clients/:id/approvals', async (c) => {
       now(),
     )
     .run();
-  return c.json({ id, url: `${c.env.SITE_URL}/a/${tk}` });
+  return c.json({ id, url: `${c.env.CLIENT_URL}/a/${tk}` });
 });
 
 // { title?, intro?, closed?: boolean }
@@ -204,6 +205,8 @@ publicApprovals.post('/public/a/:token', async (c) => {
   const ip = await sha256((c.req.header('CF-Connecting-IP') ?? 'local') + a.id);
   const recent = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM approval_sends WHERE approval_id = ? AND ip_hash = ? AND at > ?').bind(a.id, ip, now() - 3600).first<{ n: number }>();
   if ((recent?.n ?? 0) >= 10) return c.json({ error: 'Muitos envios seguidos. Tente de novo mais tarde.' }, 429);
+  const robot = await humanCheck(c.env, b.turnstile, c.req.header('CF-Connecting-IP'));
+  if (robot) return c.json({ error: robot }, 403);
 
   const snap: Snap[] = JSON.parse(a.items_json || '[]');
   const kindOf = new Map(snap.map((x) => [x.id, itemKind(a, x)]));
@@ -242,7 +245,7 @@ publicApprovals.post('/public/a/:token', async (c) => {
     `${a.client} respondeu “${a.title}”: ${ok} de ${snap.length} aprovados.\n\n${lines.join('\n')}` +
     (general.trim() ? `\n\nComentário geral:\n${general.trim()}` : '') +
     `\n\nVer no portal: ${c.env.SITE_URL}/clientes/${a.client_id}?aba=aprovacoes`;
-  c.executionCtx.waitUntil(sendMail(c.env, `${a.client}: ${ok}/${snap.length} aprovados (${a.title})`, text).catch((e) => console.log('mail', String(e))));
+  c.executionCtx.waitUntil(sendMail(c.env, { subject: `${a.client}: ${ok}/${snap.length} aprovados (${a.title})`, text }).catch((e) => console.log('mail', String(e))));
   return c.json({ ok: true, responded_at: t });
 });
 

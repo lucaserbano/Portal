@@ -1,9 +1,10 @@
 <script lang="ts">
 	// Página pública: o cliente acompanha UMA tarefa
 	import { page } from '$app/state';
+	import { API } from '#lib/api.ts';
+	import PublicFooter from '#lib/components/PublicFooter.svelte';
 	import PublicTask, { type PubTask } from '#lib/components/PublicTask.svelte';
 	import { applyBrand, type Brand } from '#lib/brand.ts';
-	const API = import.meta.env.VITE_API_URL as string;
 	let task = $state<PubTask | null>(null);
 	let brand = $state<Brand | null>(null);
 	let error = $state('');
@@ -22,7 +23,7 @@
 <main class="pub">
 	{#if brand?.logo}<img class="logo" src={brand.logo} alt="" />{/if}
 	{#if task}<PublicTask {task} big />{:else if error}<h1 class="title-lg">{error}</h1>{:else}<p class="meta">carregando…</p>{/if}
-	<footer class="meta">acompanhamento πύλη</footer>
+	<PublicFooter />
 </main>
 
 <style>
@@ -39,9 +40,5 @@
 		max-height: 140px;
 		object-fit: contain;
 		object-position: left center;
-	}
-	footer {
-		border-top: var(--rule-soft);
-		padding-top: 10px;
 	}
 </style>

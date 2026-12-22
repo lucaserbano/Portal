@@ -6,6 +6,21 @@
   // exigido pelo OAuth do conector do Claude (busca de documentos de cliente só em endereços públicos)
   "compatibility_flags": ["global_fetch_strictly_public"],
   "observability": { "enabled": true },
+  // O Worker serve o app (web/build) e a API no mesmo endereço (regras em src/hosts.ts e na função page do
+  // src/index.ts). "none": arquivo que não existe dá 404; quem abre o app numa rota como /clientes/x é o Worker
+  "assets": {
+    "directory": "../web/build",
+    "binding": "ASSETS",
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  "routes": [
+    { "pattern": "pyle.arsbranding.com.br", "custom_domain": true },
+    { "pattern": "cliente.arsbranding.com.br", "custom_domain": true }
+  ],
+  // endereço antigo (*.workers.dev), só durante a transição do GitHub Pages; depois: false
+  "workers_dev": true,
+  "preview_urls": false,
   "d1_databases": [
     {
       "binding": "DB",
@@ -18,13 +33,16 @@
   // tokens do conector do Claude (OAuth)
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "e4eadb3a21864a8aa6e1f39e5fb7611c" }],
   "vars": {
-    "ALLOWED_ORIGINS": "https://lucaserbano.github.io,http://localhost:5173",
+    // só vale no endereço antigo (transição)
+    "ALLOWED_ORIGINS": "https://lucaserbano.github.io",
     "BACKUP_REPO": "lucaserbano/pyle-dados",
     "FILES_QUOTA_BYTES": "5368709120",
-    "SITE_URL": "https://lucaserbano.github.io/Portal",
+    "SITE_URL": "https://pyle.arsbranding.com.br",
+    "CLIENT_URL": "https://cliente.arsbranding.com.br",
     "LOGIN_USER": "pyle"
   },
   // Backup diário em .md às 06:00 UTC (03:00 em Brasília)
   "triggers": { "crons": ["0 6 * * *"] }
-  // Segredos (wrangler secret put): PASSWORD_HASH, GITHUB_TOKEN, FILE_KEY, ICLOUD_EMAIL, ICLOUD_APP_PASSWORD, RESEND_API_KEY, NOTIFY_EMAIL, META_TOKEN
+  // Segredos (wrangler secret put): PASSWORD_HASH, GITHUB_TOKEN, FILE_KEY, ICLOUD_EMAIL, ICLOUD_APP_PASSWORD, RESEND_API_KEY, NOTIFY_EMAIL, META_TOKEN, TURNSTILE_SECRET
+  // Vars que entram depois de configurados os serviços: MAIL_FROM (domínio verificado no Resend), TURNSTILE_SITE_KEY
 }

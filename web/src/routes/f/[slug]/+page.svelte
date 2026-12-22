@@ -1,16 +1,20 @@
 <script lang="ts">
 	// Página pública do formulário: o cliente abre sem login
 	import { page } from '$app/state';
+	import { API } from '#lib/api.ts';
+	import PublicFooter from '#lib/components/PublicFooter.svelte';
+	import Turnstile from '#lib/components/Turnstile.svelte';
 	import FormFields, { type Field } from '#lib/components/FormFields.svelte';
 	import { applyBrand, type Brand } from '#lib/brand.ts';
 
-	const API = import.meta.env.VITE_API_URL as string;
 	type PublicForm = { title: string; description: string; fields: Field[]; open: boolean; thanks: string };
 
 	let form = $state<PublicForm | null>(null);
 	let brand = $state<Brand | null>(null);
 	let values = $state<Record<string, string | string[]>>({});
 	let website = $state(''); // campo-isca para robôs
+	let turnstile = $state('');
+	let robot = $state<Turnstile>();
 	let error = $state('');
 	let notFound = $state(false);
 	let sending = $state(false);
@@ -38,7 +42,7 @@
 			const r = await fetch(`${API}/public/forms/${encodeURIComponent(page.params.slug!)}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ answers: values, website })
+				body: JSON.stringify({ answers: values, website, turnstile })
 			});
 			const d = await r.json().catch(() => ({}));
 			if (!r.ok) throw new Error(d.error ?? 'Não foi possível enviar.');
@@ -48,6 +52,7 @@
 			error = (err as Error).message;
 		} finally {
 			sending = false;
+			robot?.reset();
 		}
 	}
 </script>
@@ -75,12 +80,13 @@
 			<form onsubmit={submit}>
 				<FormFields fields={form.fields} bind:values />
 				<input class="trap" tabindex="-1" autocomplete="off" bind:value={website} aria-hidden="true" name="website" />
+				<Turnstile bind:this={robot} bind:token={turnstile} />
 				{#if error}<p class="err" role="alert">{error}</p>{/if}
 				<button class="btn send" disabled={sending}>{sending ? 'enviando…' : 'enviar'}</button>
 			</form>
 		{/if}
 	{/if}
-	<footer class="meta">πύλη</footer>
+	<PublicFooter />
 </main>
 
 <style>
@@ -160,10 +166,5 @@
 		max-height: 140px;
 		object-fit: contain;
 		object-position: left center;
-	}
-	footer {
-		margin-top: 30px;
-		border-top: var(--rule-soft);
-		padding-top: 10px;
 	}
 </style>

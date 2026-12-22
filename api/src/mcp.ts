@@ -10,11 +10,13 @@ import { forms } from './forms';
 import { social } from './social';
 import { share } from './share';
 import { TZ, syncTasks, zoned } from './caldav';
+import { logActivity } from './activity';
 
 type Row = Record<string, any>;
 
 // rotas internas, sem o middleware de sessão: só o MCP (já autenticado) chama
 const internal = new Hono<{ Bindings: Env }>();
+internal.use('*', logActivity('claude'));
 internal.route('/', boards);
 internal.route('/', details);
 internal.route('/', agenda);

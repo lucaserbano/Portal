@@ -4,7 +4,8 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, auth } from '#lib/api.ts';
+	import { api } from '#lib/api.ts';
+	import { auth, isClientHost } from '#lib/session.svelte.ts';
 	import type { LayoutProps } from './$types';
 	import Intro from '#lib/components/Intro.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
@@ -24,10 +25,15 @@
 
 	const isLogin = $derived(page.route.id === '/login');
 	// formulário público (/f/slug): sem login e sem o menu do portal
-	const isPublic = $derived(/^\/(f|t|c|a|r)\//.test(page.route.id ?? ''));
+	const isPublic = $derived(/^\/(f|t|c|a|r|privacidade)(\/|$)/.test(page.route.id ?? ''));
+	// no endereço dos clientes, o portal não existe: nem a tela de login aparece
+	const isWrongPlace = $derived(isClientHost && !isPublic);
 
 	$effect(() => {
-		if (!isLogin && !isPublic && !auth.token) goto(resolve('/login'));
+		if (isLogin || isPublic || isWrongPlace || auth.in) return;
+		auth.check().then((ok) => {
+			if (!ok) goto(resolve('/login'));
+		});
 	});
 
 	function active(href: string) {
@@ -41,7 +47,7 @@
 	let lastRoute = '';
 	$effect(() => {
 		const id = page.route.id ?? '';
-		if (id === '/' && lastRoute !== '/' && auth.token) {
+		if (id === '/' && lastRoute !== '/' && auth.in) {
 			showIntro = true;
 			introKey++;
 		}
@@ -65,7 +71,7 @@
 		}
 	}
 	$effect(() => {
-		if (auth.token && !isLogin && !isPublic) (loadList('quadros'), loadList('clientes'));
+		if (auth.in && !isLogin && !isPublic) (loadList('quadros'), loadList('clientes'));
 	});
 	function openMenu(m: Menu) {
 		menuOpen = m;
@@ -154,9 +160,14 @@
 
 <svelte:window onclick={closeMenus} onkeydown={(e) => e.key === 'Escape' && (menuOpen = null)} />
 
-{#if isLogin || isPublic}
+{#if isWrongPlace}
+	<main class="page wrong">
+		<h1 class="title-lg">Link inválido.</h1>
+		<p class="label">Confira o endereço com quem enviou.</p>
+	</main>
+{:else if isLogin || isPublic}
 	{@render children()}
-{:else if auth.token}
+{:else if auth.in}
 	<header class="page top">
 		<div class="bar grid">
 			<a class="brand" href={resolve('/')} aria-label="Πύλη, quadros"><Symbol size={22} /><Wordmark height="30px" /></a>
@@ -200,6 +211,11 @@
 {/if}
 
 <style>
+	.wrong {
+		display: grid;
+		gap: 8px;
+		padding-top: calc(var(--gutter) * 2);
+	}
 	.top {
 		padding-bottom: 0;
 	}

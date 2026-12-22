@@ -1,0 +1,10 @@
+# Cabeçalhos das páginas e arquivos do app (os da API ficam em api/src/hosts.ts).
+# O tempo de cache dos scripts é decidido em api/src/index.ts (função page).
+# O resto da política de segurança (scripts, imagens, conexões) vai dentro da página: ver csp no vite.config.ts
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: camera=(), geolocation=(), microphone=()
+  Content-Security-Policy: frame-ancestors 'none'; object-src 'none'; base-uri 'self'

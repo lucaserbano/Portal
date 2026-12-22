@@ -2,7 +2,8 @@
 	import Wordmark from '#lib/components/Wordmark.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, auth } from '#lib/api.ts';
+	import { API, api } from '#lib/api.ts';
+	import { auth } from '#lib/session.svelte.ts';
 	import { theme, setTheme } from '#lib/theme.svelte.ts';
 
 	let username = $state('');
@@ -15,7 +16,7 @@
 	let loaded = $state(false);
 	let dayLoaded = $state(false);
 	let day = $derived(theme.v === 'light');
-	fetch(`${import.meta.env.VITE_API_URL}/public/login-image`)
+	fetch(`${API}/public/login-image`)
 		.then((r) => r.json())
 		.then((d) => {
 			photo = d.photo;
@@ -28,11 +29,11 @@
 		busy = true;
 		error = '';
 		try {
-			const { token } = await api<{ token: string }>('/auth/login', {
+			await api('/auth/login', {
 				method: 'POST',
 				body: JSON.stringify({ username, password })
 			});
-			auth.set(token);
+			auth.enter();
 			goto(resolve('/'));
 		} catch (err) {
 			error = (err as Error).message;

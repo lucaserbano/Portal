@@ -1,10 +1,11 @@
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { signedUrl } from '../src/files';
-import { ORIGIN, TOKEN, call, keys, seedClient } from './helpers';
+import { CLIENT, TOKEN, call, keys, raw, seedClient } from './helpers';
 
+// como o cliente abre: pelo endereço dos clientes
 const json = async (path: string) => {
-  const r = await call(path);
+  const r = await raw(`${CLIENT}/api${path}`);
   return { status: r.status, text: await r.clone().text(), body: (await r.json()) as any };
 };
 const TASK = ['checklist', 'description', 'done_at', 'due_at', 'progress', 'stage', 'title', 'updated_at'];
@@ -75,11 +76,11 @@ describe('páginas do cliente: só os campos combinados', () => {
 });
 
 describe('arquivos com link assinado', () => {
-  const open = async (url: string) => call(url.replace(ORIGIN, ''));
+  const open = (url: string) => raw(url);
 
   it('abre com a assinatura certa, isolado e sem adivinhar tipo', async () => {
     await env.FILES.put('tasks/a/b', 'conteudo', { httpMetadata: { contentType: 'text/html' } });
-    const r = await open(await signedUrl(env, ORIGIN, 'tasks/a/b'));
+    const r = await open(await signedUrl(env, CLIENT, 'tasks/a/b'));
     expect(r.status).toBe(200);
     expect(await r.text()).toBe('conteudo');
     expect(r.headers.get('Content-Security-Policy')).toContain('sandbox');
@@ -88,7 +89,7 @@ describe('arquivos com link assinado', () => {
 
   it('recusa assinatura trocada, vencida, ausente ou de outro arquivo', async () => {
     await env.FILES.put('tasks/a/b', 'conteudo');
-    const good = new URL(await signedUrl(env, ORIGIN, 'tasks/a/b'));
+    const good = new URL(await signedUrl(env, CLIENT, 'tasks/a/b'));
     const bad = (f: (u: URL) => void) => {
       const u = new URL(good);
       f(u);

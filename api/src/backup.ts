@@ -1,4 +1,7 @@
-// Backup diário: exporta tudo como .md para o repositório PRIVADO (BACKUP_REPO).
+// Backup diário no repositório PRIVADO (BACKUP_REPO), num commit só:
+//   *.md                   para ler
+//   dados/tabelas/*.json   o banco inteiro, para restaurar (scripts/restaurar.mjs; passo a passo em RESTAURAR.md)
+//   dados/arquivos.json    a lista dos arquivos do R2 (os arquivos em si não entram)
 import type { Env } from './index';
 import { formsMarkdown } from './forms';
 import { socialMarkdown } from './social';
@@ -12,9 +15,7 @@ const fmt = (ts: number | null) =>
 const slug = (s: string) =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-let CHECK: Row[] = [];
-
-function taskMd(t: Row) {
+function taskMd(t: Row, checklist: Row[]) {
   const meta = [
     t.priority && `prioridade: ${t.priority}`,
     t.start_at && `início: ${fmt(t.start_at)}`,
@@ -24,7 +25,7 @@ function taskMd(t: Row) {
   let md = `### ${t.done_at ? '[x]' : '[ ]'} ${t.title}\n`;
   if (meta.length) md += `\n_${meta.join('; ')}_\n`;
   if (t.description_md) md += `\n${t.description_md}\n`;
-  const items = CHECK.filter((c) => c.task_id === t.id);
+  const items = checklist.filter((c) => c.task_id === t.id);
   if (items.length) {
     md += '\n' + items.map((c) => `- [${c.done ? 'x' : ' '}] ${c.text}${c.weight === 2 || c.weight === 3 ? ` (×${c.weight})` : ''}`).join('\n') + '\n';
   }
@@ -46,71 +47,98 @@ export async function buildMarkdownFiles(env: Env) {
     ).all()
   ).results;
 
-  CHECK = (await env.DB.prepare('SELECT task_id, text, weight, done FROM checklist_items ORDER BY position').all()).results;
+  const checklist = (await env.DB.prepare('SELECT task_id, text, weight, done FROM checklist_items ORDER BY position').all()).results;
   const files: Record<string, string> = {};
   for (const b of boards) {
     let md = `# ${b.name}\n\n`;
     for (const l of lists.filter((l) => l.board_id === b.id)) {
       md += `## ${l.name}\n\n`;
-      for (const t of placed.filter((t) => t.list_id === l.id)) md += taskMd(t);
+      for (const t of placed.filter((t) => t.list_id === l.id)) md += taskMd(t, checklist);
     }
     const loose = placed.filter((t) => t.board_id === b.id && !t.list_id);
     if (loose.length) {
       md += `## (sem card)\n\n`;
-      for (const t of loose) md += taskMd(t);
+      for (const t of loose) md += taskMd(t, checklist);
     }
     files[`boards/${slug(String(b.name))}.md`] = md;
   }
-  files['inbox.md'] = `# Inbox\n\n` + inbox.map(taskMd).join('');
+  files['inbox.md'] = `# Inbox\n\n` + inbox.map((t) => taskMd(t, checklist)).join('');
   Object.assign(files, await formsMarkdown(env), await socialMarkdown(env), await mindmapsMarkdown(env));
   return files;
 }
 
-const toB64 = (s: string) => {
-  const bytes = new TextEncoder().encode(s);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
-};
+// Fora do backup: chaves de acesso (não servem para restaurar) e o controle do próprio D1
+const SKIP = ['sessions', 'login_attempts', 'd1_migrations'];
 
-export async function runBackup(env: Env) {
+async function dataFiles(env: Env) {
+  const files: Record<string, string> = {};
+  const names = (
+    await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all<{ name: string }>()
+  ).results.map((r) => r.name);
+  for (const n of names.filter((n) => !SKIP.includes(n))) {
+    const rows = (await env.DB.prepare(`SELECT * FROM "${n}" ORDER BY rowid`).all()).results;
+    // uma linha por registro: o histórico do Git mostra o que mudou
+    files[`dados/tabelas/${n}.json`] = `[${rows.map((r) => `\n${JSON.stringify(r)}`).join(',')}\n]\n`;
+  }
+  const objects: Row[] = [];
+  let cursor: string | undefined;
+  do {
+    const r = await env.FILES.list({ cursor });
+    for (const o of r.objects) objects.push({ key: o.key, size: o.size, etag: o.etag });
+    cursor = r.truncated ? r.cursor : undefined;
+  } while (cursor);
+  files['dados/arquivos.json'] = JSON.stringify(objects, null, 1) + '\n';
+  return files;
+}
+
+/** Identificador que o Git dá a um arquivo: compara sem baixar o conteúdo */
+async function gitSha(content: string) {
+  const body = new TextEncoder().encode(content);
+  const head = new TextEncoder().encode(`blob ${body.length}\0`);
+  const all = new Uint8Array(head.length + body.length);
+  all.set(head);
+  all.set(body, head.length);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-1', all))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function runBackup(env: Env): Promise<{ ok: boolean; written?: number; error?: string }> {
   if (!env.GITHUB_TOKEN) return { ok: false, error: 'GITHUB_TOKEN ausente' };
-  const files = await buildMarkdownFiles(env);
-  files['README.md'] =
-    `# πύλη — backup\n\nBackup automático e diário dos dados do portal, em markdown.\n` +
-    `Repositório privado. Última execução: ${fmt(Math.floor(Date.now() / 1000))}.\n`;
-
-  const headers = {
-    Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-    Accept: 'application/vnd.github+json',
-    'User-Agent': 'pyle-backup',
-    'X-GitHub-Api-Version': '2022-11-28',
-  };
-  // Trava de segurança: nunca gravar dados num repositório público.
-  const repo = await fetch(`https://api.github.com/repos/${env.BACKUP_REPO}`, { headers });
-  if (!repo.ok) return { ok: false, error: `repositório inacessível: ${repo.status}` };
-  if (!((await repo.json()) as { private: boolean }).private) {
-    return { ok: false, error: `${env.BACKUP_REPO} está público — backup cancelado` };
-  }
-
-  const base = `https://api.github.com/repos/${env.BACKUP_REPO}/contents/`;
-  let written = 0;
-  for (const [path, content] of Object.entries(files)) {
-    const url = base + path.split('/').map(encodeURIComponent).join('/');
-    const cur = await fetch(url, { headers });
-    let sha: string | undefined;
-    if (cur.ok) {
-      const j = (await cur.json()) as { sha: string; content: string };
-      sha = j.sha;
-      if (j.content.replace(/\n/g, '') === toB64(content)) continue; // sem mudança
-    }
-    const res = await fetch(url, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ message: `backup: ${path}`, content: toB64(content), sha }),
+  const gh = async <T>(path: string, method = 'GET', body?: unknown): Promise<T> => {
+    const r = await fetch(`https://api.github.com/repos/${env.BACKUP_REPO}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'pyle-backup',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (!res.ok) return { ok: false, error: `${path}: ${res.status} ${await res.text()}` };
-    written++;
+    if (!r.ok) throw new Error(`${method} ${path || 'repositório'}: ${r.status} ${(await r.text()).slice(0, 300)}`);
+    return (await r.json()) as T;
+  };
+  try {
+    // Trava de segurança: nunca gravar dados num repositório público.
+    const repo = await gh<{ private: boolean; default_branch: string }>('');
+    if (!repo.private) return { ok: false, error: `${env.BACKUP_REPO} está público: backup cancelado` };
+
+    const files = { ...(await buildMarkdownFiles(env)), ...(await dataFiles(env)) };
+    files['README.md'] =
+      `# πύλη: backup\n\nBackup automático e diário do portal. Os \`.md\` são para ler; \`dados/\` serve para restaurar.\n` +
+      `Repositório privado. Última execução: ${fmt(Math.floor(Date.now() / 1000))}.\n`;
+
+    const branch = `heads/${repo.default_branch}`;
+    const parent = (await gh<{ object: { sha: string } }>(`/git/ref/${branch}`)).object.sha;
+    const base = (await gh<{ tree: { sha: string } }>(`/git/commits/${parent}`)).tree.sha;
+    const cur = new Map((await gh<{ tree: { path: string; sha: string }[] }>(`/git/trees/${base}?recursive=1`)).tree.map((f) => [f.path, f.sha]));
+    const changed: { path: string; mode: string; type: string; content: string }[] = [];
+    for (const [path, content] of Object.entries(files)) if (cur.get(path) !== (await gitSha(content))) changed.push({ path, mode: '100644', type: 'blob', content });
+    if (!changed.length) return { ok: true, written: 0 };
+    const tree = (await gh<{ sha: string }>('/git/trees', 'POST', { base_tree: base, tree: changed })).sha;
+    const commit = (await gh<{ sha: string }>('/git/commits', 'POST', { message: `backup: ${changed.length} arquivos`, tree, parents: [parent] })).sha;
+    await gh(`/git/refs/${branch}`, 'PATCH', { sha: commit });
+    return { ok: true, written: changed.length };
+  } catch (e) {
+    return { ok: false, error: String((e as Error).message) };
   }
-  return { ok: true, written };
 }

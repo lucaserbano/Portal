@@ -1,7 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { api } from '../src/app';
-import { PASSWORD, call, login, session } from './helpers';
+import { PASSWORD, call, login, privateRoutes, session } from './helpers';
 
 describe('login', () => {
   it('entra com login e senha certos', async () => {
@@ -42,16 +41,13 @@ describe('login', () => {
 });
 
 describe('rotas privadas', () => {
-  const routes = [...new Set(api.routes.filter((r) => r.method !== 'ALL').map((r) => `${r.method} ${r.path}`))];
-
-  it('a lista de rotas foi lida do próprio app', () => expect(routes.length).toBeGreaterThan(100));
+  it('a lista de rotas foi lida do próprio app', () => expect(privateRoutes.length).toBeGreaterThan(100));
 
   it('todas devolvem 401 sem sessão', async () => {
     const open: string[] = [];
-    for (const r of routes) {
-      const [method, path] = r.split(' ');
-      const res = await call(path.replace(/:[a-z]+(\{[^}]*\})?/gi, 'x'), { method, ...(method === 'GET' ? {} : { body: '{}' }) });
-      if (res.status !== 401) open.push(`${r} → ${res.status}`);
+    for (const [method, path] of privateRoutes) {
+      const res = await call(path, { method, ...(method === 'GET' ? {} : { body: '{}' }) });
+      if (res.status !== 401) open.push(`${method} ${path} → ${res.status}`);
     }
     expect(open).toEqual([]);
   });

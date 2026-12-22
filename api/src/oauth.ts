@@ -3,6 +3,19 @@ import type { Env } from './index';
 import { FAIL_WINDOW_S, MAX_FAILS, verifyPassword } from './auth';
 
 const now = () => Math.floor(Date.now() / 1000);
+/** Para onde o acesso pode ir: o Claude (site e app) ou um programa neste computador (Claude Code) */
+export function redirectAllowed(uri: unknown) {
+  let u: URL;
+  try {
+    u = new URL(String(uri));
+  } catch {
+    return false;
+  }
+  if (u.protocol === 'http:') return ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  return u.protocol === 'https:' && ['claude.ai', 'claude.com'].includes(u.hostname);
+}
+const HTML = { 'Content-Type': 'text/html; charset=utf-8' };
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
 const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function page(o: { client: string; host: string; local: boolean; handle: string; error?: string }) {
@@ -51,11 +64,13 @@ export async function authorize(request: Request, env: Env): Promise<Response> {
     try {
       req = await oauth.parseAuthRequest(request);
     } catch (e) {
-      return new Response(`Pedido de autorização inválido: ${esc((e as Error).message)}`, { status: 400, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      return new Response(`Pedido de autorização inválido: ${esc((e as Error).message)}`, { status: 400, headers: HTML });
     }
+    if (!redirectAllowed(req.redirectUri)) return new Response('Este portal só aceita o Claude.', { status: 400, headers: HTML });
     const d = await oauth.describeConsent(req);
     const consent = await oauth.beginConsent(req);
-    consent.headers.set('Content-Type', 'text/html; charset=utf-8');
+    consent.headers.set('Content-Type', HTML['Content-Type']);
+    consent.headers.set('Content-Security-Policy', CSP);
     return new Response(page({ client: d.clientName, host: d.redirectHost, local: d.redirectIsLoopback, handle: consent.handle }), { headers: consent.headers });
   }
 
@@ -79,7 +94,7 @@ export async function authorize(request: Request, env: Env): Promise<Response> {
     const msg = blocked ? 'Muitas tentativas. Tente de novo em 15 minutos.' : 'Login ou senha incorretos.';
     return new Response(page({ client: String(form.get('client') ?? 'O app'), host: String(form.get('host') ?? ''), local: false, handle, error: msg }), {
       status: 401,
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" },
+      headers: { ...HTML, 'Content-Security-Policy': CSP },
     });
   }
 

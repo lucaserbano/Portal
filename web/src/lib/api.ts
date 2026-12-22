@@ -1,20 +1,9 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { auth } from './session.svelte.ts';
 
-const API = import.meta.env.VITE_API_URL as string;
-const KEY = 'pyle.token';
-
-export const auth = {
-	get token() {
-		return localStorage.getItem(KEY);
-	},
-	set(token: string) {
-		localStorage.setItem(KEY, token);
-	},
-	clear() {
-		localStorage.removeItem(KEY);
-	}
-};
+/** O app e a API moram no mesmo endereço */
+export const API = '/api';
 
 export class ApiError extends Error {
 	constructor(
@@ -27,7 +16,6 @@ export class ApiError extends Error {
 
 export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
 	const headers = new Headers(init.headers);
-	if (auth.token) headers.set('Authorization', `Bearer ${auth.token}`);
 	if (typeof init.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 
 	let res: Response;

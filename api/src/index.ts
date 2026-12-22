@@ -1,11 +1,13 @@
 // Entrada do Worker: conector do Claude (OAuth), API do portal e tarefas diárias
 import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 import { app } from './app';
-import { authorize } from './oauth';
+import { authorize, redirectAllowed } from './oauth';
 import { mcpHandler } from './mcp';
 import { runBackup } from './backup';
 import { syncPosts, syncTasks } from './caldav';
 import { metaDaily } from './meta';
+import { pruneActivity } from './activity';
+import { clientMay, hostKind, secured } from './hosts';
 
 export interface Env {
   DB: D1Database;
@@ -14,9 +16,16 @@ export interface Env {
   PASSWORD_HASH: string;
   GITHUB_TOKEN?: string;
   FILES: R2Bucket;
+  /** arquivos do app (web/build) */
+  ASSETS: Fetcher;
   FILE_KEY: string;
   FILES_QUOTA_BYTES: string;
+  /** endereço do portal (links para o dono) */
   SITE_URL: string;
+  /** endereço das páginas dos clientes */
+  CLIENT_URL: string;
+  /** só no desenvolvimento: endereço do Vite */
+  DEV_ORIGIN?: string;
   LOGIN_USER: string;
   ICLOUD_EMAIL?: string;
   ICLOUD_APP_PASSWORD?: string;
@@ -25,6 +34,11 @@ export interface Env {
   OAUTH_PROVIDER: OAuthHelpers;
   RESEND_API_KEY?: string;
   NOTIFY_EMAIL?: string;
+  /** remetente dos e-mails, ex.: Ars <contato@…> (domínio verificado no Resend) */
+  MAIL_FROM?: string;
+  /** verificação contra robôs: chave pública e segredo (vazio = desligada) */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET?: string;
   META_TOKEN?: string;
   /** só para testes locais: outra base da Graph API */
   META_GRAPH?: string;
@@ -52,18 +66,54 @@ function provider(origin: string) {
       requiredScopes: ['mcp:read'],
       clientIdMetadataDocumentEnabled: true,
       accessTokenTTL: 3600,
+      clientRegistrationCallback: ({ clientMetadata }: { clientMetadata: Record<string, unknown> }) => {
+        const uris = clientMetadata.redirect_uris;
+        if (!Array.isArray(uris) || !uris.length || !uris.every(redirectAllowed)) return { code: 'invalid_redirect_uri', description: 'Este portal só aceita o Claude.' };
+      },
     } as any);
     providers.set(origin, p);
   }
   return p;
 }
 
+const OAUTH = /^\/(mcp|authorize|oauth\/[a-z]+|\.well-known\/.+)$/;
+const notFound = () => Response.json({ error: 'Não encontrado.' }, { status: 404 });
+
+/** Decide o que cada endereço pode acessar (ver hosts.ts) e entrega às rotas, já sem o /api */
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const kind = hostKind(env, url);
+  if (url.pathname.startsWith('/api/')) {
+    url.pathname = url.pathname.slice(4);
+    if (kind === 'cliente' && !clientMay(url.pathname)) return notFound();
+    return app.fetch(new Request(url, request), env, ctx);
+  }
+  if (kind === 'antigo' || (kind === 'app' && OAUTH.test(url.pathname))) return provider(url.origin).fetch(request, env, ctx);
+  if (OAUTH.test(url.pathname) || !['GET', 'HEAD'].includes(request.method)) return notFound();
+  return page(request, env, url);
+}
+
+/** Arquivo do app ou, numa rota como /clientes/x, a página que carrega o app */
+async function page(request: Request, env: Env, url: URL) {
+  const file = await env.ASSETS.fetch(request);
+  if (url.pathname.startsWith('/_app/immutable/')) {
+    // nome único por versão: o que existe fica guardado para sempre; o que falta (aba aberta durante uma
+    // publicação) não pode ficar, senão o app quebra naquele aparelho
+    const r = new Response(file.body, file);
+    r.headers.set('Cache-Control', file.status < 400 ? 'public, max-age=31536000, immutable' : 'no-store');
+    return r;
+  }
+  if (file.status !== 404 || /\.[a-z0-9]+$/i.test(url.pathname)) return file;
+  return env.ASSETS.fetch(new Request(new URL('/', url), request));
+}
+
 export default {
-  fetch: (request: Request, env: Env, ctx: ExecutionContext) => provider(new URL(request.url).origin).fetch(request, env, ctx),
+  fetch: async (request: Request, env: Env, ctx: ExecutionContext) => secured(await route(request, env, ctx)),
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runBackup(env).then((r) => console.log('backup', JSON.stringify(r))));
     ctx.waitUntil(syncTasks(env, env.SITE_URL).then((r) => console.log('sync', JSON.stringify(r))).catch((e) => console.log('sync', String(e))));
     ctx.waitUntil(syncPosts(env, env.SITE_URL).then((r) => console.log('posts', JSON.stringify(r))).catch((e) => console.log('posts', String(e))));
+    ctx.waitUntil(pruneActivity(env));
     ctx.waitUntil(metaDaily(env).then((r) => console.log('meta', JSON.stringify(r))).catch((e) => console.log('meta', String(e))));
   },
 } satisfies ExportedHandler<Env>;

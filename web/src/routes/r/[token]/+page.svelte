@@ -1,12 +1,13 @@
 <script lang="ts">
 	// Página pública: relatório do cliente (números da Meta, posts e entregas do período), com a marca dele
 	import { page } from '$app/state';
+	import { API } from '#lib/api.ts';
+	import PublicFooter from '#lib/components/PublicFooter.svelte';
 	import { applyBrand, brandPalette } from '#lib/brand.ts';
 	import IgPreview from '#lib/components/IgPreview.svelte';
 	import MonthCalendar from '#lib/components/MonthCalendar.svelte';
 	import MetricsView from '#lib/components/MetricsView.svelte';
 	import { monthName, type Report } from '#lib/metrics.ts';
-	const API = import.meta.env.VITE_API_URL as string;
 	const token = page.params.token!;
 	let data = $state<Report | null>(null);
 	let error = $state('');
@@ -158,7 +159,7 @@
 
 		{#if !data.metrics && !data.posts.length && !data.done.length}<p class="label grey">Nada registrado neste período.</p>{/if}
 	{:else if error}<h1 class="title-lg">{error}</h1>{:else}<p class="meta">carregando…</p>{/if}
-	<footer class="meta">πύλη</footer>
+	<PublicFooter />
 </main>
 
 <style>
@@ -284,9 +285,5 @@
 		text-decoration-color: var(--accent);
 		text-decoration-thickness: 2px;
 		text-underline-offset: 4px;
-	}
-	footer {
-		border-top: var(--rule-soft);
-		padding-top: 10px;
 	}
 </style>

@@ -4,6 +4,7 @@ import type { Env } from './index';
 import { sendMail } from './mail';
 import { brandOf } from './files';
 import { sha256 } from './auth';
+import { humanCheck } from './turnstile';
 
 const now = () => Math.floor(Date.now() / 1000);
 const newId = (p: string) => `${p}_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -103,7 +104,7 @@ async function notify(env: Env, form: Row, answers: Answer[]) {
   if (!form.notify) return;
   const fields: Field[] = JSON.parse(form.fields);
   const text = `Nova resposta em “${form.title}”.\n\n${answersText(fields, answers)}\n\nVer no portal: ${env.SITE_URL}/formularios/${form.id}`;
-  await sendMail(env, `Nova resposta: ${form.title}`, text);
+  await sendMail(env, { subject: `Nova resposta: ${form.title}`, text });
 }
 
 // ---------- Google Forms (formulário público: lê a estrutura da página) ----------
@@ -210,7 +211,7 @@ forms.get('/forms/:id', async (c) => {
   if (!f) return c.json({ error: 'Formulário não encontrado.' }, 404);
   return c.json({
     form: { ...f, fields: JSON.parse(f.fields) },
-    public_url: `${c.env.SITE_URL}/f/${f.slug}`,
+    public_url: `${c.env.CLIENT_URL}/f/${f.slug}`,
     email_ready: !!(c.env.RESEND_API_KEY && c.env.NOTIFY_EMAIL),
   });
 });
@@ -374,6 +375,8 @@ publicForms.post('/public/forms/:slug', async (c) => {
     .bind(ip, now() - 3600)
     .first<{ n: number }>();
   if ((recent?.n ?? 0) >= 10) return c.json({ error: 'Muitas respostas seguidas. Tente de novo mais tarde.' }, 429);
+  const robot = await humanCheck(c.env, b.turnstile, c.req.header('CF-Connecting-IP'));
+  if (robot) return c.json({ error: robot }, 403);
   const answers = validate(JSON.parse(f.fields), b.answers ?? {});
   if (typeof answers === 'string') return c.json({ error: answers }, 400);
   await c.env.DB.prepare('INSERT INTO form_responses (id, form_id, answers, ip_hash, created_at) VALUES (?, ?, ?, ?, ?)')

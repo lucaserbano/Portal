@@ -51,7 +51,7 @@ export const share = new Hono<{ Bindings: Env }>();
 share.get('/tasks/:id/share', async (c) => {
   const t = await c.env.DB.prepare('SELECT share_token, share_desc, client_id, client_visible FROM tasks WHERE id = ?').bind(c.req.param('id')).first<Row>();
   if (!t) return c.json({ error: 'Tarefa não encontrada.' }, 404);
-  return c.json({ ...t, url: t.share_token ? `${c.env.SITE_URL}/t/${t.share_token}` : null });
+  return c.json({ ...t, url: t.share_token ? `${c.env.CLIENT_URL}/t/${t.share_token}` : null });
 });
 
 // { enable?: boolean, desc?: boolean, client_id?: string|null, client_visible?: boolean }
@@ -69,7 +69,7 @@ share.patch('/tasks/:id/share', async (c) => {
   if (b.client_visible !== undefined) sets.push('client_visible = ?'), vals.push(b.client_visible ? 1 : 0);
   if (sets.length) await c.env.DB.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).bind(...vals, id).run();
   const t = await c.env.DB.prepare('SELECT share_token, share_desc, client_id, client_visible FROM tasks WHERE id = ?').bind(id).first<Row>();
-  return c.json({ ...t, url: t?.share_token ? `${c.env.SITE_URL}/t/${t.share_token}` : null });
+  return c.json({ ...t, url: t?.share_token ? `${c.env.CLIENT_URL}/t/${t.share_token}` : null });
 });
 
 share.get('/clients/:id/share', async (c) => {
@@ -79,7 +79,7 @@ share.get('/clients/:id/share', async (c) => {
   const tasks = await c.env.DB.prepare('SELECT id, title, client_visible, done_at, due_at FROM tasks WHERE client_id = ? ORDER BY COALESCE(done_at, 0), due_at IS NULL, due_at')
     .bind(id)
     .all();
-  return c.json({ url: cl.share_token ? `${c.env.SITE_URL}/c/${cl.share_token}` : null, tasks: tasks.results });
+  return c.json({ url: cl.share_token ? `${c.env.CLIENT_URL}/c/${cl.share_token}` : null, tasks: tasks.results });
 });
 
 share.patch('/clients/:id/share', async (c) => {
@@ -88,7 +88,7 @@ share.patch('/clients/:id/share', async (c) => {
   if (enable) await c.env.DB.prepare('UPDATE clients SET share_token = COALESCE(share_token, ?) WHERE id = ?').bind(token(), id).run();
   else await c.env.DB.prepare('UPDATE clients SET share_token = NULL WHERE id = ?').bind(id).run();
   const cl = await c.env.DB.prepare('SELECT share_token FROM clients WHERE id = ?').bind(id).first<Row>();
-  return c.json({ url: cl?.share_token ? `${c.env.SITE_URL}/c/${cl.share_token}` : null });
+  return c.json({ url: cl?.share_token ? `${c.env.CLIENT_URL}/c/${cl.share_token}` : null });
 });
 
 // =====================================================================

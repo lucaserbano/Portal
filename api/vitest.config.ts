@@ -13,12 +13,21 @@ export default defineConfig({
         d1Databases: ['DB'],
         r2Buckets: ['FILES'],
         kvNamespaces: ['OAUTH_KV'],
+        // os arquivos do app, de mentira: existem só a página inicial e um ícone
+        serviceBindings: {
+          ASSETS: (req: { url: string }) => {
+            const path = new URL(req.url).pathname;
+            const found = ({ '/': ['APP', 'text/html'], '/icon-192.png': ['PNG', 'image/png'], '/_app/immutable/novo.js': ['JS', 'text/javascript'] } as Record<string, string[]>)[path];
+            return found ? new Response(found[0], { headers: { 'Content-Type': found[1] } }) : new Response(null, { status: 404 });
+          },
+        },
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations('./migrations'),
           ALLOWED_ORIGINS: 'https://lucaserbano.github.io',
           BACKUP_REPO: 'teste/teste',
           FILES_QUOTA_BYTES: '5368709120',
           SITE_URL: 'https://pyle.teste',
+          CLIENT_URL: 'https://cliente.teste',
           LOGIN_USER: 'pyle',
           FILE_KEY: 'chave-de-teste',
           // senha "teste-local" (100.000 iterações, como em produção)

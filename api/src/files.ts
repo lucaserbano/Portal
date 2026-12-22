@@ -1,6 +1,7 @@
 // Arquivos no R2 (privado). O navegador recebe URLs assinadas e temporárias,
 // porque <img src> não consegue mandar o token de login.
 import type { Env } from './index';
+import { sameText } from './auth';
 
 const enc = new TextEncoder();
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -17,12 +18,12 @@ export async function hmac(env: Env, data: string) {
 export async function signedUrl(env: Env, origin: string, key: string) {
   const day = 86400;
   const exp = Math.ceil(Date.now() / 1000 / day) * day + 7 * day;
-  return `${origin}/files/${encodeURIComponent(key)}?e=${exp}&s=${await hmac(env, `${key}:${exp}`)}`;
+  return `${origin}/api/files/${encodeURIComponent(key)}?e=${exp}&s=${await hmac(env, `${key}:${exp}`)}`;
 }
 
 export async function verify(env: Env, key: string, exp: string | undefined, sig: string | undefined) {
   if (!exp || !sig || Number(exp) < Date.now() / 1000) return false;
-  return (await hmac(env, `${key}:${exp}`)) === sig;
+  return sameText(await hmac(env, `${key}:${exp}`), sig);
 }
 
 /** Bytes já usados pelo portal (anexos, capas de modelos, imagens de roteiros) */

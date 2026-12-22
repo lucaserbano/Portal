@@ -1,7 +1,7 @@
 // Widget do iPhone (app Scriptable): lê prazos e eventos com um token só de leitura
 import { Hono } from 'hono';
 import type { Env } from './index';
-import { sha256 } from './auth';
+import { sameText, sha256 } from './auth';
 import { TZ, listEvents, zoned } from './caldav';
 import { siteUrl } from './site';
 import { duesBetween, money } from './finance';
@@ -34,7 +34,7 @@ widgetAdmin.post('/widget/token', async (c) => {
   await c.env.DB.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
     .bind(KEY, await sha256(token))
     .run();
-  return c.json({ token, url: `${new URL(c.req.url).origin}/widget?k=${token}` });
+  return c.json({ token, url: `${new URL(c.req.url).origin}/api/widget?k=${token}` });
 });
 
 widgetAdmin.delete('/widget/token', async (c) => {
@@ -48,7 +48,7 @@ export const widgetPublic = new Hono<{ Bindings: Env }>();
 widgetPublic.get('/widget', async (c) => {
   const k = c.req.query('k') ?? '';
   const saved = await c.env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(KEY).first<{ value: string }>();
-  if (!saved || !k || (await sha256(k)) !== saved.value) return c.json({ error: 'Token do widget inválido. Gere outro no portal (ajustes).' }, 401);
+  if (!saved || !k || !sameText(await sha256(k), saved.value)) return c.json({ error: 'Token do widget inválido. Gere outro no portal (ajustes).' }, 401);
 
   const t0 = todayStart();
   const DAYS = 14; // horizonte do widget

@@ -1,11 +1,13 @@
 <script lang="ts">
 	// Página pública: o cliente aprova os temas do mês ou os posts prontos
 	import { page } from '$app/state';
+	import { API } from '#lib/api.ts';
+	import PublicFooter from '#lib/components/PublicFooter.svelte';
+	import Turnstile from '#lib/components/Turnstile.svelte';
 	import { applyBrand, brandPalette, type Brand } from '#lib/brand.ts';
 	import { formatName } from '#lib/components/ScriptPanel.svelte';
 	import IgPreview, { type IgProfile, type PreviewPost } from '#lib/components/IgPreview.svelte';
 
-	const API = import.meta.env.VITE_API_URL as string;
 	type Item = {
 		id: string;
 		title: string;
@@ -39,6 +41,8 @@
 	let answers = $state<Record<string, Answer>>({});
 	let general = $state('');
 	let website = $state(''); // isca para robôs
+	let turnstile = $state('');
+	let robot = $state<Turnstile>();
 	let sending = $state(false);
 	let sentAt = $state<number | null>(null);
 	let sendError = $state('');
@@ -84,7 +88,7 @@
 			const r = await fetch(`${API}/public/a/${encodeURIComponent(tk)}`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ items: answers, general, website })
+				body: JSON.stringify({ items: answers, general, website, turnstile })
 			});
 			const d = await r.json();
 			if (!r.ok) throw new Error(d.error ?? 'Não foi possível enviar.');
@@ -94,6 +98,7 @@
 			sendError = (e as Error).message === 'Failed to fetch' ? 'Sem conexão. Tente de novo.' : (e as Error).message;
 		} finally {
 			sending = false;
+			robot?.reset();
 		}
 	}
 </script>
@@ -189,6 +194,7 @@
 				<label class="label" for="general">comentário geral (opcional)</label>
 				<textarea id="general" class="field" rows="3" bind:value={general}></textarea>
 				<input class="hp" tabindex="-1" autocomplete="off" aria-hidden="true" bind:value={website} />
+				<Turnstile bind:this={robot} bind:token={turnstile} />
 				<div class="send">
 					<span class="meta">{okCount} de {items.length} aprovados</span>
 					{#if okCount < items.length}<button class="link" onclick={() => Object.values(answers).forEach((x) => (x.ok = true))}>aprovar todos</button>{/if}
@@ -199,7 +205,7 @@
 			</section>
 		{/if}
 	{:else if error}<h1 class="title-lg">{error}</h1>{:else}<p class="meta">carregando…</p>{/if}
-	<footer class="meta">πύλη</footer>
+	<PublicFooter />
 </main>
 
 <style>
@@ -410,9 +416,5 @@
 	}
 	.thanks {
 		font-weight: 700;
-	}
-	footer {
-		border-top: var(--rule-soft);
-		padding-top: 10px;
 	}
 </style>

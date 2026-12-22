@@ -6,6 +6,7 @@ import type { Env } from './index';
 import { brandOf, hmac, signedUrl } from './files';
 import { publicProfile } from './editorial';
 import { sendMail } from './mail';
+import { sameText } from './auth';
 
 const now = () => Math.floor(Date.now() / 1000);
 type Row = Record<string, any>;
@@ -297,7 +298,7 @@ export async function metricsFor(env: Env, cl: Row, p: Period, opts: { fresh?: b
 const IMG_HOSTS = /(^|\.)(cdninstagram\.com|fbcdn\.net)$/;
 async function proxied(env: Env, origin: string, u: string | null) {
   if (!u) return null;
-  return `${origin}/mimg?u=${encodeURIComponent(u)}&s=${await hmac(env, `mimg:${u}`)}`;
+  return `${origin}/api/mimg?u=${encodeURIComponent(u)}&s=${await hmac(env, `mimg:${u}`)}`;
 }
 async function withImages(env: Env, origin: string, m: Metrics | null) {
   if (!m?.ig?.top) return m;
@@ -365,7 +366,7 @@ const lastMonth = () => {
 };
 const validMonth = (m: string | undefined) => !!m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) && m <= lastMonth();
 const rtoken = () => crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 8);
-const reportUrl = (env: Env, t: string | null) => (t ? `${env.SITE_URL}/r/${t}` : null);
+const reportUrl = (env: Env, t: string | null) => (t ? `${env.CLIENT_URL}/r/${t}` : null);
 
 // =====================================================================
 // Com login
@@ -631,7 +632,7 @@ publicMeta.get('/mimg', async (c) => {
     const url = new URL(u);
     host = url.protocol === 'https:' ? url.hostname : '';
   } catch {}
-  if ((!IMG_HOSTS.test(host) && !c.env.META_GRAPH) || c.req.query('s') !== (await hmac(c.env, `mimg:${u}`))) return c.text('Link inválido.', 403);
+  if ((!IMG_HOSTS.test(host) && !c.env.META_GRAPH) || !sameText(c.req.query('s') ?? '', await hmac(c.env, `mimg:${u}`))) return c.text('Link inválido.', 403);
   const r = await fetch(u);
   if (!r.ok || !/^image\//.test(r.headers.get('Content-Type') ?? '')) return c.text('Imagem indisponível.', 404);
   return new Response(r.body, {
@@ -668,11 +669,10 @@ export async function metaDaily(env: Env) {
       lines.push(`${cl.name}\n${reportUrl(env, t)}?m=${m}\n`);
     }
     // o relatório é montado (e congelado) na 1ª vez que o link abre: o cron não gasta o limite da API
-    mailed = await sendMail(
-      env,
-      `Relatórios de ${monthPeriod(m).label}`,
-      `Os relatórios de ${monthPeriod(m).label} estão prontos. Cada link abre a página do relatório com a marca do cliente, com o botão para baixar o PDF:\n\n${lines.join('\n')}\nπύλη`,
-    );
+    mailed = await sendMail(env, {
+      subject: `Relatórios de ${monthPeriod(m).label}`,
+      text: `Os relatórios de ${monthPeriod(m).label} estão prontos. Cada link abre a página do relatório com a marca do cliente, com o botão para baixar o PDF:\n\n${lines.join('\n')}\nπύλη`,
+    });
   }
   return { synced, mailed };
 }

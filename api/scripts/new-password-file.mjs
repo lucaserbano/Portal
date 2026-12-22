@@ -10,6 +10,6 @@ const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), '
 const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100000 }, key, 256);
 const b64 = (u) => Buffer.from(u).toString('base64');
 writeFileSync(`${homedir()}/Desktop/senha-pyle.txt`,
-  `Senha do portal πύλη (lucaserbano.github.io/Portal):\n\n${pw}\n\n` +
+  `Senha do portal πύλη:\n\n${pw}\n\n` +
   `1. Salve no app Senhas.\n2. Apague este arquivo depois.\n`, { mode: 0o600 });
 process.stdout.write(`pbkdf2$100000$${b64(salt)}$${b64(new Uint8Array(bits))}`);

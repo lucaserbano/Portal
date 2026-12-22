@@ -423,6 +423,10 @@ function taskIcs(t: Row, site: string) {
  * Compara as tarefas com data e o que já foi enviado ao iCloud; envia só o que mudou.
  * Roda depois de cada alteração e no cron diário.
  */
+// O plano grátis permite 50 chamadas externas por execução: cada rodada manda até 15 de cada tipo
+// e o resto vai nas próximas (toda alteração, abrir a agenda e o cron chamam de novo)
+const SYNC_MAX = 15;
+
 export async function syncTasks(env: Env, site: string) {
   if (!configured(env)) return { skipped: true };
   const cal = await pyleCalendar(env);
@@ -448,6 +452,7 @@ export async function syncTasks(env: Env, site: string) {
       continue;
     }
     synced.delete(t.id);
+    if (put + errors.length >= SYNC_MAX) continue;
     const r = await dav(env, 'PUT', `${cal}${TASK_UID(t.id)}.ics`, ics, { 'Content-Type': 'text/calendar; charset=utf-8' });
     if (!r.ok) {
       errors.push(`${t.title}: ${r.status}`);
@@ -459,7 +464,7 @@ export async function syncTasks(env: Env, site: string) {
     put++;
   }
   // tarefas apagadas ou que perderam as datas
-  for (const id of synced.keys()) {
+  for (const id of [...synced.keys()].slice(0, Math.max(0, SYNC_MAX - put - errors.length))) {
     const r = await dav(env, 'DELETE', `${cal}${TASK_UID(id)}.ics`);
     if (r.ok || r.status === 404) {
       await env.DB.prepare('DELETE FROM task_sync WHERE task_id = ?').bind(id).run();
@@ -507,7 +512,7 @@ export async function syncPosts(env: Env, site: string) {
     const hash = await sha(ics.replace(/DTSTAMP:[^\r\n]+/, ''));
     const was = synced.get(p.id);
     synced.delete(p.id);
-    if (was === hash) continue;
+    if (was === hash || put + errors.length >= SYNC_MAX) continue;
     const r = await dav(env, 'PUT', `${cal}${POST_UID(p.id)}.ics`, ics, { 'Content-Type': 'text/calendar; charset=utf-8' });
     if (!r.ok) {
       errors.push(`${p.title}: ${r.status}`);
@@ -518,7 +523,7 @@ export async function syncPosts(env: Env, site: string) {
       .run();
     put++;
   }
-  for (const id of synced.keys()) {
+  for (const id of [...synced.keys()].slice(0, Math.max(0, SYNC_MAX - put - errors.length))) {
     const r = await dav(env, 'DELETE', `${cal}${POST_UID(id)}.ics`);
     if (r.ok || r.status === 404) {
       await env.DB.prepare('DELETE FROM post_sync WHERE theme_id = ?').bind(id).run();
