@@ -375,6 +375,20 @@ export const meta = new Hono<{ Bindings: Env }>();
 
 meta.get('/meta/status', (c) => c.json({ token: metaReady(c.env) }));
 
+// O que a chave da Meta permite fazer (conferência de segurança). Devolve só os nomes das permissões, nunca a chave.
+meta.get('/meta/permissions', async (c) => {
+  if (!metaReady(c.env)) return c.json({ error: 'A Meta ainda não está conectada (falta o META_TOKEN).' }, 400);
+  const [mine, debug] = await Promise.allSettled([graph(c.env, 'me/permissions'), graph(c.env, 'debug_token', { input_token: c.env.META_TOKEN! })]);
+  if (mine.status === 'rejected' && debug.status === 'rejected') return c.json({ error: 'A Meta não informou as permissões desta chave.' }, 502);
+  const granted = mine.status === 'fulfilled' ? (mine.value.data as Row[]).filter((p) => p.status === 'granted').map((p) => p.permission as string) : [];
+  const info: Row = debug.status === 'fulfilled' ? debug.value.data : {};
+  const ends = info.expires_at;
+  return c.json({
+    permissoes: [...new Set([...granted, ...((info.scopes ?? []) as string[])])].sort(),
+    vence_em: ends === 0 ? 'nunca' : ends ? br(ymd(ends)) : 'não informado',
+  });
+});
+
 // Instagrams e contas de anúncio que o token enxerga (para escolher no cliente)
 meta.get('/meta/accounts', async (c) => {
   if (!metaReady(c.env)) return c.json({ error: 'A Meta ainda não está conectada (falta o META_TOKEN).' }, 400);

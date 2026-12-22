@@ -117,6 +117,34 @@ describe('e-mail de teste (botão em Ajustes)', () => {
   });
 });
 
+describe('permissões da chave da Meta', () => {
+  const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
+  const ask = async (meta: (u: URL) => Response, extra: object = { META_TOKEN: 'CHAVE-SECRETA' }) => {
+    const cookie = await session();
+    vi.stubGlobal('fetch', async (u: string | URL) => meta(new URL(String(u))));
+    const r = await app.fetch(new Request(`${APP}/meta/permissions`, { headers: cookie }), { ...env, ...extra } as typeof env, ctx);
+    return { status: r.status, body: await r.text() };
+  };
+  it('lista só as concedidas e nunca devolve a chave', async () => {
+    const r = await ask((u) =>
+      u.pathname.endsWith('/me/permissions')
+        ? Response.json({ data: [{ permission: 'ads_read', status: 'granted' }, { permission: 'ads_management', status: 'declined' }] })
+        : Response.json({ data: { scopes: ['instagram_basic', 'ads_read'], expires_at: 0, app_id: '9' } }),
+    );
+    expect(r.status).toBe(200);
+    expect(JSON.parse(r.body)).toEqual({ permissoes: ['ads_read', 'instagram_basic'], vence_em: 'nunca' });
+    expect(r.body).not.toContain('CHAVE-SECRETA');
+  });
+  it('responde com o que conseguir se uma das consultas falhar, e avisa se as duas falharem', async () => {
+    const no = () => Response.json({ error: { message: 'negado: CHAVE-SECRETA' } }, { status: 400 });
+    const one = await ask((u) => (u.pathname.endsWith('/me/permissions') ? Response.json({ data: [{ permission: 'ads_read', status: 'granted' }] }) : no()));
+    expect(JSON.parse(one.body)).toEqual({ permissoes: ['ads_read'], vence_em: 'não informado' });
+    const none = await ask(no);
+    expect(none.status).toBe(502);
+    expect(none.body).not.toContain('CHAVE-SECRETA');
+  });
+});
+
 describe('verificação contra robôs (Turnstile)', () => {
   beforeEach(seedClient);
   const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
