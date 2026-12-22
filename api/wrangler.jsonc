@@ -39,10 +39,12 @@
     "FILES_QUOTA_BYTES": "5368709120",
     "SITE_URL": "https://pyle.arsbranding.com.br",
     "CLIENT_URL": "https://cliente.arsbranding.com.br",
-    "LOGIN_USER": "pyle"
+    "LOGIN_USER": "pyle",
+    // remetente dos e-mails; o domínio precisa estar verificado no Resend
+    "MAIL_FROM": "Ars <contato@arsbranding.com.br>"
   },
   // Backup diário em .md às 06:00 UTC (03:00 em Brasília)
   "triggers": { "crons": ["0 6 * * *"] }
   // Segredos (wrangler secret put): PASSWORD_HASH, GITHUB_TOKEN, FILE_KEY, ICLOUD_EMAIL, ICLOUD_APP_PASSWORD, RESEND_API_KEY, NOTIFY_EMAIL, META_TOKEN, TURNSTILE_SECRET
-  // Vars que entram depois de configurados os serviços: MAIL_FROM (domínio verificado no Resend), TURNSTILE_SITE_KEY
+  // Var que entra depois de configurado o serviço: TURNSTILE_SITE_KEY
 }

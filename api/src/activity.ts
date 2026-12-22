@@ -6,7 +6,7 @@ import type { Env } from './index';
 export type Actor = 'dono' | 'claude' | 'cliente';
 const KEEP_DAYS = 365;
 const now = () => Math.floor(Date.now() / 1000);
-const IGNORE = /^\/(auth|sessions|widget|backup|agenda)\b/;
+const IGNORE = /^\/(auth|sessions|widget|backup|agenda|mail)\b/;
 
 export const logActivity =
   (actor: Actor): MiddlewareHandler<{ Bindings: Env }> =>

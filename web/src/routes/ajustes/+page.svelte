@@ -2,6 +2,7 @@
 	import { api } from '#lib/api.ts';
 	import { widgetScript } from '#lib/scriptable.ts';
 	import Devices from '#lib/components/Devices.svelte';
+	import TestMail from '#lib/components/TestMail.svelte';
 
 	const SITE = location.origin + '/';
 	let active = $state<boolean | null>(null);
@@ -89,6 +90,12 @@
 		<h2 class="title-lg">Aparelhos conectados</h2>
 		<p class="label">Onde o portal está aberto. Se não reconhecer algum, encerre e troque a senha.</p>
 		<Devices />
+	</section>
+
+	<section class="block">
+		<h2 class="title-lg">Avisos por e-mail</h2>
+		<p class="label">Respostas de formulários, aprovações de clientes e o resumo mensal chegam por e-mail. Mande um teste para ver se está tudo certo.</p>
+		<TestMail />
 	</section>
 </div>
 

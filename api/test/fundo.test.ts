@@ -93,6 +93,30 @@ describe('e-mail', () => {
   });
 });
 
+describe('e-mail de teste (botão em Ajustes)', () => {
+  const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
+  const press = async (extra: object, resend: () => Response) => {
+    const asked: any[] = [];
+    const cookie = await session();
+    vi.stubGlobal('fetch', async (_u: string, i: RequestInit) => (asked.push(JSON.parse(String(i.body))), resend()));
+    const r = await app.fetch(new Request(`${APP}/mail/test`, { method: 'POST', headers: { ...cookie, Origin: APP }, body: JSON.stringify({ to: 'outro@exemplo.com' }) }), { ...env, ...extra } as typeof env, ctx);
+    return { r, asked };
+  };
+  const on = { RESEND_API_KEY: 'k', NOTIFY_EMAIL: 'dono@exemplo.com', MAIL_FROM: 'Ars <contato@exemplo.com>' };
+  it('vai só para o dono, mesmo que peçam outro destino', async () => {
+    const { r, asked } = await press(on, () => Response.json({ id: '1' }));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, to: 'dono@exemplo.com' });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ from: 'Ars <contato@exemplo.com>', to: ['dono@exemplo.com'] });
+  });
+  it('avisa quando o Resend recusa e quando falta configurar', async () => {
+    expect((await press(on, () => new Response('{}', { status: 403 }))).r.status).toBe(502);
+    const off = await press({ RESEND_API_KEY: '' }, () => Response.json({}));
+    expect([off.r.status, off.asked.length]).toEqual([409, 0]);
+  });
+});
+
 describe('verificação contra robôs (Turnstile)', () => {
   beforeEach(seedClient);
   const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;

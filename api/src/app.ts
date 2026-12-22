@@ -16,6 +16,7 @@ import { finance } from './finance';
 import { mindmaps } from './mindmaps';
 import { meta, publicMeta } from './meta';
 import { forms, publicForms } from './forms';
+import { mailReady, sendMail } from './mail';
 import { social } from './social';
 import { publicShare, share } from './share';
 import { widgetAdmin, widgetPublic } from './widget';
@@ -100,7 +101,7 @@ export const api = new Hono<{ Bindings: Env }>();
 api.use('*', sameOrigin, requireSession, logActivity('dono'), async (c, next) => {
   await next();
   // Depois de qualquer alteração, manda ao iCloud as tarefas com data que mudaram (em segundo plano)
-  if (c.req.method !== 'GET' && c.res.ok && !/^\/(events|agenda|auth|sessions|backup)/.test(c.req.path)) {
+  if (c.req.method !== 'GET' && c.res.ok && !/^\/(events|agenda|auth|sessions|backup|mail)/.test(c.req.path)) {
     c.executionCtx.waitUntil(syncTasks(c.env, c.env.SITE_URL).catch((e) => console.log('sync', String(e))));
   }
 });
@@ -146,5 +147,16 @@ api.route('/', widgetAdmin);
 api.route('/', siteImages);
 
 api.post('/backup', async (c) => c.json(await runBackup(c.env)));
+
+// Ajustes: e-mail de teste, sempre e só para o dono
+api.post('/mail/test', async (c) => {
+  if (!mailReady(c.env)) return c.json({ error: 'O envio de e-mails ainda não foi configurado no servidor.' }, 409);
+  const when = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
+  const ok = await sendMail(c.env, {
+    subject: 'Teste do Pyle: os avisos estão chegando',
+    text: `Este é um e-mail de teste, pedido em Ajustes em ${when}.\n\nSe você está lendo, os avisos do portal estão chegando neste endereço.\n\n${c.env.SITE_URL}`,
+  }).catch(() => false);
+  return ok ? c.json({ ok: true, to: c.env.NOTIFY_EMAIL }) : c.json({ error: 'O serviço de e-mail recusou o envio. Confira no Resend se o domínio está verificado.' }, 502);
+});
 
 app.route('/', api);
