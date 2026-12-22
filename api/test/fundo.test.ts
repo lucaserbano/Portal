@@ -134,6 +134,10 @@ describe('verificação contra robôs (Turnstile)', () => {
     expect((await send('/public/forms/briefing', form)).status).toBe(200);
     expect(await (await raw(`${CLIENT}/api/public/config`)).json()).toEqual({ turnstile: null });
   });
+  it('com só uma das duas chaves, continua desligada (não tranca os clientes para fora)', async () => {
+    for (const meia of [{ TURNSTILE_SECRET: 'segredo' }, { TURNSTILE_SITE_KEY: 'chave-publica' }])
+      expect((await send('/public/forms/briefing', form, meia)).status).toBe(200);
+  });
   it('ligada: formulário e aprovação só passam com a verificação feita', async () => {
     const asked = cloudflare(true);
     expect((await send('/public/forms/briefing', form, on)).status).toBe(403);
