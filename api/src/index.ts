@@ -82,6 +82,12 @@ const notFound = () => Response.json({ error: 'Não encontrado.' }, { status: 40
 /** Decide o que cada endereço pode acessar (ver hosts.ts) e entrega às rotas, já sem o /api */
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
+  if (url.protocol === 'http:' && !/^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(url.hostname)) {
+    // página aberta sem criptografia vai para a segura; envio de dados é recusado (já trafegou às claras)
+    if (!['GET', 'HEAD'].includes(request.method)) return Response.json({ error: 'Use https.' }, { status: 403 });
+    url.protocol = 'https:';
+    return new Response(null, { status: 301, headers: { Location: url.href } });
+  }
   const kind = hostKind(env, url);
   if (url.pathname.startsWith('/api/')) {
     url.pathname = url.pathname.slice(4);

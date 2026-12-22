@@ -63,6 +63,17 @@ describe('páginas do app', () => {
   });
 });
 
+describe('conexão sem criptografia', () => {
+  it('http leva para https, sem atender nada', async () => {
+    for (const host of [APP, CLIENT]) {
+      const r = await raw(`${host.replace('https:', 'http:')}/c/x?m=1`);
+      expect([r.status, r.headers.get('Location')]).toEqual([301, `${host}/c/x?m=1`]);
+    }
+    expect((await raw('http://pyle.teste/api/auth/login', { method: 'POST', body: loginBody })).status).toBe(403);
+    expect((await raw('http://localhost:8787/api/health')).status).toBe(200); // desenvolvimento
+  });
+});
+
 describe('sessão em cookie', () => {
   it('o cookie é invisível a scripts, só trafega em https e só para o próprio portal', async () => {
     const r = await call('/auth/login', { method: 'POST', body: loginBody, ip: '10.2.0.1' });
