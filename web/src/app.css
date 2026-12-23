@@ -311,3 +311,29 @@ input:-webkit-autofill:focus {
 	vertical-align: 1px;
 	margin-right: 6px;
 }
+
+/* ---------- Impressão (orçamento e contrato viram PDF pelo navegador) ---------- */
+@page {
+	size: A4;
+	margin: 20mm 18mm;
+}
+/* a capa do orçamento ocupa a folha inteira */
+@page capa {
+	margin: 0;
+}
+@media print {
+	/* o papel é branco, qualquer que seja a cor da página ou o tema */
+	html,
+	body {
+		color-scheme: light !important;
+		background: #fff !important;
+	}
+	.noprint {
+		display: none !important;
+	}
+	.page {
+		max-width: none;
+		margin: 0;
+		padding: 0;
+	}
+}

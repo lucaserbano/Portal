@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api.ts';
 	import { plural } from '#lib/model.ts';
+	import { dueText, toggleDue, type Due } from '#lib/dues.ts';
 	import { money, monthLabel, shiftMonth } from '#lib/money.ts';
 
 	type C = { id: string; name: string; handle: string; niche: string; open_themes: number; open_scripts: number };
@@ -17,8 +18,7 @@
 		.catch((e) => (error = e.message));
 
 	// ---------- Financeiro do mês ----------
-	type FinRow = { id: string; fee_cents: number; due_day: number; due_at: number; status: 'pago' | 'atrasado' | 'hoje' | 'a vencer'; paid: { amount_cents: number; paid_at: number } | null };
-	type Fin = { month: string; clients: FinRow[]; totals: { expected: number; received: number; pending: number; late: number; late_count: number } };
+	type Fin = { month: string; items: Due[]; undated: Due[]; totals: { expected: number; received: number; pending: number; late: number; late_count: number } };
 	let fin = $state<Fin | null>(null);
 	let month = $state('');
 	async function loadFin(m = month) {
@@ -26,11 +26,13 @@
 		month = fin.month;
 	}
 	loadFin();
-	const finOf = (id: string) => fin?.clients.find((r) => r.id === id);
-	const day = (t: number) => new Date(t * 1000).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
-	async function togglePaid(r: FinRow) {
-		if (r.paid) await api(`/clients/${r.id}/payments/${month}`, { method: 'DELETE' });
-		else await api(`/clients/${r.id}/payments/${month}`, { method: 'PUT', body: '{}' });
+	const finOf = (id: string) => fin?.items.filter((r) => r.client_id === id) ?? [];
+	async function togglePaid(r: Due) {
+		try {
+			await toggleDue(r);
+		} catch (e) {
+			error = (e as Error).message;
+		}
 		await loadFin();
 	}
 
@@ -48,6 +50,7 @@
 	<h1 class="title-xl ttl">Clientes</h1>
 	<div class="acts">
 		<button class="btn dark" onclick={() => (adding = !adding)}>+ cliente</button>
+		<a class="btn" href={resolve('/orcamentos')}>orçamentos</a>
 		<a class="btn" href={resolve('/clientes/modelos')}>modelos de roteiro</a>
 	</div>
 </section>
@@ -73,16 +76,12 @@
 						{#if c.niche}<span class="niche">{c.niche}</span>{/if}
 						<span class="meta foot">{plural(c.open_themes, 'tema')} na fila, {plural(c.open_scripts, 'roteiro')} em aberto</span>
 					</a>
-					{#if finOf(c.id)}
-						{@const f = finOf(c.id)!}
+					{#each finOf(c.id) as f (f.id)}
 						<div class="pay st-{f.status.replace(' ', '-')}">
-							<span>
-								<b>{money(f.fee_cents)}</b>
-								{#if f.paid}pago em {day(f.paid.paid_at)}{:else if f.status === 'atrasado'}atrasado, venceu {day(f.due_at)}{:else if f.status === 'hoje'}vence hoje{:else}vence {day(f.due_at)}{/if}
-							</span>
-							<button class="link" onclick={() => togglePaid(f)}>{f.paid ? 'desfazer' : 'marcar pago'}</button>
+							<span><b>{money(f.amount_cents)}</b> {dueText(f)}</span>
+							<button class="link" onclick={() => togglePaid(f)}>{f.received_on ? 'desfazer' : 'marcar pago'}</button>
 						</div>
-					{/if}
+					{/each}
 				</li>
 			{/each}
 		</ul>
@@ -94,7 +93,7 @@
 {/if}
 
 <!-- financeiro do mês: embaixo dos clientes -->
-{#if fin && fin.clients.length}
+{#if fin && (fin.items.length || fin.undated.length)}
 	<section class="fin">
 		<div class="fhead">
 			<h2 class="label">financeiro de {monthLabel(fin.month)}</h2>
@@ -108,9 +107,10 @@
 			<div><dt class="meta">a receber</dt><dd>{money(fin.totals.pending)}</dd></div>
 			<div class:late={fin.totals.late_count > 0}>
 				<dt class="meta">atrasado</dt><dd>{money(fin.totals.late)}</dd>
-				{#if fin.totals.late_count}<dd class="meta">{plural(fin.totals.late_count, 'cliente')}</dd>{/if}
+				{#if fin.totals.late_count}<dd class="meta">{plural(fin.totals.late_count, 'cobrança')}</dd>{/if}
 			</div>
 		</dl>
+		{#if fin.undated.length}<p class="meta und">Sem data prevista, a receber na entrega: {fin.undated.map((u) => `${u.client} ${money(u.amount_cents)}`).join(', ')}</p>{/if}
 	</section>
 {/if}
 
@@ -218,6 +218,9 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+	}
+	.und {
+		font-size: var(--t-sm);
 	}
 	.nav {
 		display: flex;

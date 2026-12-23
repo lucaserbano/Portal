@@ -2,6 +2,8 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
+// fonte Canto da Ars (Adobe Fonts): a licença não deixa servir o arquivo daqui. Só o orçamento e o contrato carregam.
+const TYPEKIT = 'https://use.typekit.net';
 const TURNSTILE = 'https://challenges.cloudflare.com';
 
 export default defineConfig({
@@ -19,9 +21,9 @@ export default defineConfig({
 				directives: {
 					'default-src': ['self'],
 					'script-src': ['self', TURNSTILE],
-					'style-src': ['self', 'unsafe-inline'],
+					'style-src': ['self', 'unsafe-inline', TYPEKIT, 'https://p.typekit.net'],
 					'img-src': ['self', 'data:', 'blob:'],
-					'font-src': ['self', 'data:'],
+					'font-src': ['self', 'data:', TYPEKIT],
 					'connect-src': ['self', 'data:', 'blob:'],
 					'frame-src': [TURNSTILE],
 					'worker-src': ['self', 'blob:'],

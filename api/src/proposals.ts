@@ -19,8 +19,8 @@ const WHO = "COALESCE(c.name, NULLIF(p.contact_name, ''), 'sem nome')";
 /** Marca da Ars: fica só no R2 (site/ars/), nunca no repositório público. Sem os arquivos, a página usa só letras. */
 export async function arsArt(env: Env, origin: string) {
   const one = async (key: string) => ((await env.FILES.head(key)) ? signedUrl(env, origin, key) : null);
-  const [logo, cover] = await Promise.all([one('site/ars/logo.svg'), one('site/ars/capa.svg')]);
-  return { logo, cover };
+  const [logo, dark, cover] = await Promise.all([one('site/ars/logo-claro.svg'), one('site/ars/logo-escuro.svg'), one('site/ars/capa.svg')]);
+  return { logo, dark, cover };
 }
 
 const stateOf = (p: Row) => (p.status === 'aceito' ? 'aceito' : p.status === 'recusado' ? 'encerrado' : p.valid_until && today() > p.valid_until ? 'vencido' : 'aberto');

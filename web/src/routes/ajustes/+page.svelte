@@ -2,6 +2,7 @@
 	import { api } from '#lib/api.ts';
 	import { widgetScript } from '#lib/scriptable.ts';
 	import BookingSettings from '#lib/components/BookingSettings.svelte';
+	import BusinessSettings from '#lib/components/BusinessSettings.svelte';
 	import Devices from '#lib/components/Devices.svelte';
 	import TestMail from '#lib/components/TestMail.svelte';
 
@@ -43,6 +44,11 @@
 	<section class="block">
 		<h2 class="title-lg">Reuniões</h2>
 		<BookingSettings />
+	</section>
+
+	<section class="block">
+		<h2 class="title-lg">Orçamentos e contratos</h2>
+		<BusinessSettings />
 	</section>
 
 	<section class="block">

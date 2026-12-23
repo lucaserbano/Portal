@@ -1,13 +1,16 @@
 <script lang="ts">
-	// Contratos (PDF assinado e situação) e financeiro (valor mensal, vencimento e meses pagos)
+	// Orçamentos, contratos (PDF assinado e situação) e valores a receber
 	import { api } from '#lib/api.ts';
+	import { resolve } from '$app/paths';
+	import ProposalList from '#lib/components/ProposalList.svelte';
+	import { dueText, toggleDue, type Due } from '#lib/dues.ts';
 	import { money, monthLabel, parseMoney } from '#lib/money.ts';
 	import type { Client } from './types.ts';
 
 	let { cid, client, say, saveClient }: { cid: string; client: Client; say: (m: string) => void; saveClient: (p: Partial<Client>) => Promise<void> } = $props();
 
 	// ---------- Contratos ----------
-	type Contract = { id: string; title: string; status: string; signed_on: string | null; size: number; url: string | null };
+	type Contract = { id: string; title: string; status: string; signed_on: string | null; size: number; url: string | null; generated: boolean };
 	let list = $state<Contract[] | null>(null);
 	let hasCode = $state(false);
 	let title = $state('');
@@ -59,59 +62,120 @@
 		await load();
 	}
 
-	// ---------- Financeiro: valor mensal, vencimento e meses pagos ----------
-	type PayMonth = { month: string; due_at: number | null; paid: { amount_cents: number; paid_at: number } | null };
-	let pays = $state<PayMonth[] | null>(null);
-	const loadPays = () => api<{ months: PayMonth[] }>(`/clients/${cid}/payments`).then((d) => (pays = d.months));
-	loadPays();
+	// ---------- Recebimentos: parcelas, avulsos e a mensalidade ----------
+	let dues = $state<Due[] | null>(null);
+	const loadDues = () => api<{ items: Due[] }>(`/clients/${cid}/receivables`).then((d) => (dues = d.items)).catch((e) => say(e.message));
+	loadDues();
 	async function setFee(v: string) {
 		const c = parseMoney(v);
 		if (v.trim() && c === null) return say('valor inválido: ex. 1.500,00');
 		await saveClient({ fee_cents: c });
-		loadPays();
+		loadDues();
 	}
 	async function setDueDay(v: string) {
 		const d = v.trim() ? Math.floor(Number(v)) : null;
 		if (d !== null && !(d >= 1 && d <= 31)) return say('o dia vai de 1 a 31');
 		await saveClient({ due_day: d });
-		loadPays();
+		loadDues();
 	}
-	async function togglePaid(p: PayMonth) {
-		if (p.paid) await api(`/clients/${cid}/payments/${p.month}`, { method: 'DELETE' });
-		else await api(`/clients/${cid}/payments/${p.month}`, { method: 'PUT', body: '{}' });
-		await loadPays();
-		say(p.paid ? 'marcado como em aberto' : 'marcado como pago');
+	/** Grava, avisa e recarrega a lista */
+	async function run(what: Promise<unknown>, ok: string) {
+		await what.then(() => say(ok)).catch((e) => say(e.message));
+		await loadDues();
 	}
-	const nowS = () => Date.now() / 1000;
+	const edit = (x: Due, b: object) => run(api(`/receivables/${x.id}`, { method: 'PATCH', body: JSON.stringify(b) }), 'salvo');
+	function editMoney(x: Due, key: 'amount_cents' | 'received_cents', v: string) {
+		const c = parseMoney(v);
+		if (c === null) return (say('valor inválido: ex. 1.500,00'), loadDues());
+		edit(x, { [key]: c });
+	}
+	function delDue(x: Due) {
+		if (confirmDel !== x.id) {
+			confirmDel = x.id;
+			setTimeout(() => (confirmDel = ''), 4000);
+			return;
+		}
+		confirmDel = '';
+		run(api(`/receivables/${x.id}`, { method: 'DELETE' }), 'apagado');
+	}
+	let extra = $state({ description: '', amount: '', due_on: '' });
+	async function addDue(e: SubmitEvent) {
+		e.preventDefault();
+		await run(api(`/clients/${cid}/receivables`, { method: 'POST', body: JSON.stringify({ description: extra.description, due_on: extra.due_on, amount_cents: parseMoney(extra.amount) }) }).then(() => (extra = { description: '', amount: '', due_on: '' })), 'adicionado');
+	}
 </script>
 
 <section>
+	<h2 class="title-lg">Orçamentos</h2>
+	<ProposalList {cid} />
+</section>
+
+<section>
 	<h2 class="title-lg">Contratos</h2>
-	<p class="label">O cliente só vê o contrato que já tem PDF e não está em rascunho, e só depois de digitar o código de acesso.{#if list?.length && !hasCode} <b>Este cliente ainda não tem código: crie na aba “central do cliente”.</b>{/if}</p>
+	<p class="label">O cliente só vê o contrato que já tem PDF e não está em rascunho, e só depois de digitar o código de acesso.{' '}{#if list?.length && !hasCode}<b>Este cliente ainda não tem código: crie na aba “central do cliente”.</b>{/if}</p>
 	{#each list ?? [] as k (k.id)}
 		<div class="ct">
 			<input class="field" value={k.title} aria-label="Título do contrato" onchange={(e) => patch(k, { title: e.currentTarget.value })} />
+			{#if k.generated}
+				<div class="row"><a class="btn" href={resolve('/contratos/[id]', { id: k.id })}>abrir o contrato</a><span class="meta">{k.status}{k.signed_on ? ` em ${k.signed_on.split('-').reverse().join('/')}` : ''}</span></div>
+			{:else}
 			<div class="row">
 				<select value={k.status} aria-label="Situação" onchange={(e) => patch(k, { status: e.currentTarget.value })}>
 					{#each STATUS as [v, n] (v)}<option value={v}>{n}</option>{/each}
 				</select>
 				<label class="meta">assinado em <input type="date" class="field date" value={k.signed_on ?? ''} onchange={(e) => patch(k, { signed_on: e.currentTarget.value || null })} /></label>
 			</div>
+			{/if}
 			<div class="row">
 				{#if k.url}<a class="btn" href={k.url} target="_blank" rel="noopener">abrir PDF ↗</a>{/if}
 				<label class="btn">{busy === k.id ? 'enviando…' : k.url ? 'trocar PDF' : 'enviar PDF'}<input type="file" accept="application/pdf" hidden onchange={(e) => (upload(k, e.currentTarget.files?.[0]), (e.currentTarget.value = ''))} /></label>
-				<button class="link danger" onclick={() => del(k)}>{confirmDel === k.id ? 'toque de novo para apagar o contrato e o PDF' : 'apagar'}</button>
+				<button class="link danger" onclick={() => del(k)}>{confirmDel === k.id ? k.generated ? 'toque de novo: apaga o PDF e as parcelas em aberto' : 'toque de novo para apagar o contrato e o PDF' : 'apagar'}</button>
 			</div>
 		</div>
 	{:else}{#if list}<p class="meta">Nenhum contrato ainda.</p>{/if}{/each}
 	<form class="row" onsubmit={add}>
-		<input class="field new" placeholder="+ contrato (ex.: Contrato 2027)" aria-label="Título do contrato novo" bind:value={title} />
+		<input class="field new" placeholder="+ contrato feito fora do portal" aria-label="Título do contrato novo" bind:value={title} />
 		<button class="btn dark" disabled={!title.trim()}>adicionar</button>
 	</form>
 </section>
 
 <section>
-	<h2 class="title-lg">Financeiro</h2>
+	<h2 class="title-lg">Recebimentos</h2>
+	{#if dues?.length}
+		<ul class="pays">
+			{#each dues as x (x.id)}
+				<li class:late={x.status === 'atrasado' || x.status === 'hoje'}>
+					<span>{x.kind === 'mensal' ? `Mensalidade de ${monthLabel(x.month!)}` : x.description}</span>
+					<b>{money(x.amount_cents)}</b>
+					<span class="meta">{dueText(x)}</span>
+					<button class="link" onclick={() => run(toggleDue(x), x.received_on ? 'em aberto de novo' : 'marcado como recebido')}>{x.received_on ? 'desfazer' : 'marcar pago'}</button>
+					{#if x.kind !== 'mensal'}
+						<details>
+							<summary class="meta">corrigir</summary>
+							<div class="row">
+								<label class="meta">valor <input class="field val" inputmode="decimal" value={money(x.amount_cents)} onchange={(e) => editMoney(x, 'amount_cents', e.currentTarget.value)} /></label>
+								{#if x.received_on}
+									<label class="meta">recebido <input class="field val" inputmode="decimal" value={money(x.received_cents)} onchange={(e) => editMoney(x, 'received_cents', e.currentTarget.value)} /></label>
+									<label class="meta">em <input class="field date" type="date" value={x.received_on} onchange={(e) => e.currentTarget.value && edit(x, { received_on: e.currentTarget.value })} /></label>
+								{:else}
+									<label class="meta">vence em <input class="field date" type="date" value={x.due_on ?? ''} onchange={(e) => edit(x, { due_on: e.currentTarget.value || null })} /></label>
+									{#if x.kind === 'entrega'}<span class="meta">Sem data própria, vale a entrega do projeto: apague a data para voltar a ela.</span>{/if}
+								{/if}
+								<button class="link danger" onclick={() => delDue(x)}>{confirmDel === x.id ? 'toque de novo para apagar' : 'apagar'}</button>
+							</div>
+						</details>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{:else if dues}<p class="meta">Nada a receber. As parcelas aparecem quando o contrato é assinado.</p>{/if}
+	<form class="row" onsubmit={addDue}>
+		<input class="field new" placeholder="+ cobrança avulsa" aria-label="Descrição da cobrança" bind:value={extra.description} />
+		<input class="field val" inputmode="decimal" placeholder="R$ 0,00" aria-label="Valor" bind:value={extra.amount} />
+		<input class="field date" type="date" aria-label="Vencimento" bind:value={extra.due_on} />
+		<button class="btn dark" disabled={!extra.description.trim() || !extra.amount || !extra.due_on}>adicionar</button>
+	</form>
+	<h3 class="label">Mensalidade</h3>
 	<div class="frow">
 		<label class="label"
 			>valor mensal
@@ -122,25 +186,8 @@
 			<input class="field day" type="number" min="1" max="31" placeholder="10" value={client.due_day ?? ''} onchange={(e) => setDueDay(e.currentTarget.value)} />
 		</label>
 	</div>
-	<p class="meta">O vencimento aparece na Agenda e no widget. Em meses mais curtos, vale o último dia do mês.</p>
-	{#if client.fee_cents && client.due_day && pays}
-		<ul class="pays">
-			{#each pays as p (p.month)}
-				{@const late = !p.paid && p.due_at && nowS() > p.due_at + 86400}
-				<li class:late>
-					<span>{monthLabel(p.month)}</span>
-					<span class="meta">
-						{#if p.paid}pago em {new Date(p.paid.paid_at * 1000).toLocaleDateString('pt-BR')}, {money(p.paid.amount_cents)}
-						{:else if late}atrasado
-						{:else if p.due_at}vence {new Date(p.due_at * 1000).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}{/if}
-					</span>
-					<button class="link" onclick={() => togglePaid(p)}>{p.paid ? 'desfazer' : 'marcar pago'}</button>
-				</li>
-			{/each}
-		</ul>
-	{/if}
+	<p class="meta">Os vencimentos aparecem na Agenda e no widget. Em meses mais curtos, vale o último dia do mês.</p>
 </section>
-
 
 <style>
 	.btn.dark {
@@ -220,27 +267,46 @@
 	}
 	.pays {
 		list-style: none;
-		margin: 6px 0 0;
+		margin: 0;
 		padding: 0;
 		border-top: var(--rule-soft);
-		max-width: 520px;
 	}
 	.pays li {
 		display: grid;
-		grid-template-columns: 140px 1fr auto;
-		gap: 10px;
+		grid-template-columns: minmax(0, 1fr) auto 250px 90px;
+		gap: 2px 18px;
 		align-items: baseline;
-		padding: 6px 0;
+		padding: 9px 0;
 		border-bottom: var(--rule-soft);
 		font-size: var(--t-sm);
 	}
-	.pays li.late .meta {
+	.pays b {
+		font-variant-numeric: tabular-nums;
+	}
+	.pays li.late > .meta {
 		color: var(--accent);
 		font-weight: 700;
 	}
-	@media (max-width: 560px) {
+	.pays .link {
+		justify-self: end;
+	}
+	.pays details {
+		grid-column: 1 / -1;
+	}
+	summary {
+		cursor: pointer;
+	}
+	.val {
+		width: 120px;
+		padding: 6px 0;
+	}
+	h3 {
+		font-weight: 700;
+		margin-top: 10px;
+	}
+	@media (max-width: 720px) {
 		.pays li {
-			grid-template-columns: 1fr auto;
+			grid-template-columns: minmax(0, 1fr) auto;
 		}
 	}
 </style>

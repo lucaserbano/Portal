@@ -30,7 +30,7 @@
 	type Named = { id: string; name: string };
 	/** Publicação de um cliente (tema com data, do calendário editorial) */
 	/** Vencimento do valor mensal de um cliente */
-	type AgDue = { client_id: string; client: string; at: number; month: string; amount_cents: number; paid: boolean; late: boolean };
+	type AgDue = { id: string; client_id: string; client: string; at: number; amount_cents: number; paid: boolean; late: boolean; expected: boolean };
 	type AgPost = { id: string; title: string; format: string; status: string; publish_at: number; client_id: string; client: string };
 	type Data = {
 		tasks: AgTask[];
@@ -404,11 +404,11 @@
 				</button>
 			</li>
 		{/each}
-		{#each items.dues as x (x.client_id + x.month)}
+		{#each items.dues as x (x.id)}
 			<li>
 				<button class="item" onclick={() => openDue(x)}>
 					<i class="sq due" class:paid={x.paid}></i>
-					<span class="meta time" class:late={x.late}>{x.paid ? 'pago' : x.late ? 'atrasado' : 'vencimento'}</span>
+					<span class="meta time" class:late={x.late}>{x.paid ? 'pago' : x.late ? 'atrasado' : x.expected ? 'previsto' : 'vencimento'}</span>
 					<span class="it" class:done={x.paid}>{x.client} {money(x.amount_cents)}</span>
 				</button>
 			</li>
@@ -467,8 +467,8 @@
 					{@const ds = dayDues(d)}
 					{#if evs.length || ps.length || ds.length}
 						<div class="evs" style="grid-column: {i + 1}">
-							{#each ds as x (x.client_id + x.month)}
-								<button class="ev1 due" class:late={x.late} class:done={x.paid} onclick={() => openDue(x)} title="{x.client}: {money(x.amount_cents)}{x.paid ? ' (pago)' : x.late ? ' (atrasado)' : ''}">
+							{#each ds as x (x.id)}
+								<button class="ev1 due" class:late={x.late} class:done={x.paid} onclick={() => openDue(x)} title="{x.client}: {money(x.amount_cents)}{x.paid ? ' (pago)' : x.late ? ' (atrasado)' : x.expected ? ' (previsto para a entrega)' : ''}">
 									<span class="t">R$</span>{x.client.split(' ')[0]}
 								</button>
 							{/each}

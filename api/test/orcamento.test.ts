@@ -130,12 +130,12 @@ describe('orçamento', () => {
 
   it('as imagens da marca vêm do R2; sem elas a página abre igual', async () => {
     const { token } = await make();
-    expect((await pub(token)).body.art).toEqual({ logo: null, cover: null });
-    await env.FILES.put('site/ars/logo.svg', '<svg/>');
+    expect((await pub(token)).body.art).toEqual({ logo: null, dark: null, cover: null });
+    await env.FILES.put('site/ars/logo-claro.svg', '<svg/>');
     const { art } = (await pub(token)).body;
     expect(art.logo).toContain('/api/files/');
     expect(art.cover).toBeNull();
-    await env.FILES.delete('site/ars/logo.svg');
+    await env.FILES.delete('site/ars/logo-claro.svg');
   });
 
   it('apaga rascunho, mas não um aceito', async () => {

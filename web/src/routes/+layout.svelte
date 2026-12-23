@@ -25,7 +25,7 @@
 
 	const isLogin = $derived(page.route.id === '/login');
 	// formulário público (/f/slug): sem login e sem o menu do portal
-	const isPublic = $derived(/^\/(f|t|c|a|r|agendar|reuniao|privacidade)(\/|$)/.test(page.route.id ?? ''));
+	const isPublic = $derived(/^\/(f|t|c|a|r|p|agendar|reuniao|privacidade)(\/|$)/.test(page.route.id ?? ''));
 	// no endereço dos clientes, o portal não existe: nem a tela de login aparece
 	const isWrongPlace = $derived(isClientHost && !isPublic);
 
@@ -168,7 +168,7 @@
 {:else if isLogin || isPublic}
 	{@render children()}
 {:else if auth.in}
-	<header class="page top">
+	<header class="page top noprint">
 		<div class="bar grid">
 			<a class="brand" href={resolve('/')} aria-label="Πύλη, quadros"><Symbol size={22} /><Wordmark height="30px" /></a>
 			<nav aria-label="Principal">

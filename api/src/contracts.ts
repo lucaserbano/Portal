@@ -9,7 +9,7 @@ import { signedUrl, usedBytes } from './files';
 import { money, split } from './finance';
 import { CONTRACT_MODEL, fill, inWords, taxId } from './legal';
 import { type Row, day, line, newId, now, today } from './lib/base';
-import { itemsOf, totalOf } from './proposals';
+import { arsArt, itemsOf, totalOf } from './proposals';
 
 const MAX_PDF = 20 * 1024 * 1024;
 const LINK_S = 10 * 60;
@@ -97,13 +97,17 @@ contracts.post('/proposals/:id/contract', async (c) => {
 contracts.get('/contracts/:id', async (c) => {
   const k = await c.env.DB.prepare('SELECT * FROM contracts WHERE id = ? AND body IS NOT NULL').bind(c.req.param('id')).first<Row>();
   if (!k) return c.json({ error: 'Contrato não encontrado.' }, 404);
-  const [fields, b, client] = await Promise.all([
+  const origin = new URL(c.req.url).origin;
+  const [fields, b, art, client] = await Promise.all([
     fieldsOf(c.env, k),
     business(c.env),
+    arsArt(c.env, origin),
     c.env.DB.prepare('SELECT id, name, legal_name, tax_id, address, contact_email FROM clients WHERE id = ?').bind(k.client_id).first(),
   ]);
   return c.json({
-    contract: { id: k.id, title: k.title, status: k.status, signed_on: k.signed_on, proposal_id: k.proposal_id, body: k.body, url: k.r2_key ? await signedUrl(c.env, new URL(c.req.url).origin, k.r2_key, 3600) : null },
+    contract: { id: k.id, title: k.title, status: k.status, signed_on: k.signed_on, proposal_id: k.proposal_id, body: k.body, url: k.r2_key ? await signedUrl(c.env, origin, k.r2_key, 3600) : null },
+    signers: [fields.cliente_nome, fields.contratado_nome],
+    art,
     ...fill(k.body, fields),
     frozen: !!k.fields_json,
     reviewed: b.reviewed,
