@@ -52,7 +52,7 @@ async function checkAction(env: Env, agent: AgentId, a: Row): Promise<Row | stri
       const m = await env.DB.prepare('SELECT from_addr, reply_to, subject FROM mail_seen WHERE id = ?').bind(String(a.mensagem_id ?? '')).first<Row>();
       const para = m && (m.reply_to || m.from_addr);
       if (!para || !text) return 'responder_email precisa de texto e de mensagem_id da lista, com remetente válido';
-      return { tipo: a.tipo, mensagem_id: a.mensagem_id, texto: text, para, assunto: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}` };
+      return { tipo: a.tipo, mensagem_id: a.mensagem_id, texto: text, para, ...(para !== m.from_addr && { de: m.from_addr }), assunto: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}` };
     }
     default: {
       let u: URL | null = null;

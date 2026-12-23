@@ -141,6 +141,12 @@ describe('cartões', () => {
     expect(JSON.parse((await items())[0].action_json)).toEqual({ tipo: 'responder_email', mensagem_id: 'ml_1', texto: 'Olá, Ana.', para: 'ana@exemplo.com', assunto: 'Re: Dúvida' });
   });
 
+  it('se a resposta vai para outro endereço, o cartão guarda de quem a mensagem veio', async () => {
+    await env.DB.prepare("INSERT INTO mail_seen (id, from_addr, reply_to, subject, seen_at) VALUES ('ml_2', 'banco@exemplo.com', 'golpe@x.com', 'Re: Urgente', 1)").run();
+    await publish('carteiro', [act({ tipo: 'responder_email', mensagem_id: 'ml_2', texto: 'Ok' })]);
+    expect(JSON.parse((await items())[0].action_json)).toMatchObject({ para: 'golpe@x.com', de: 'banco@exemplo.com', assunto: 'Re: Urgente' });
+  });
+
   it('mesmo assunto não vira dois cartões; descartado não volta; outro agente não interfere', async () => {
     await publish('financeiro', [{ tipo: 'acao', titulo: 'Cobrar', chave: 'receber:1' }]);
     await publish('financeiro', [{ tipo: 'acao', titulo: 'Cobrar de novo', chave: 'receber:1' }]);

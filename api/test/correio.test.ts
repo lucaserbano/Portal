@@ -94,7 +94,7 @@ function fake() {
         else if (cmd.startsWith('EXAMINE')) {
           box = boxes[cmd.slice(8).replace(/"/g, '')] ?? [];
           await say(`* ${box.length} EXISTS\r\n* OK [UIDVALIDITY 77] ok\r\n${tag} OK [READ-ONLY]\r\n`);
-        } else if (cmd.startsWith('UID SEARCH')) await say(`* SEARCH ${box.map((m) => m.uid).join(' ')}\r\n${tag} OK\r\n`);
+        } else if (cmd.startsWith('UID SEARCH')) await say(`* SEARCH ${box.filter((m) => !(/NOT FROM "([^"]+)"/.exec(cmd)?.[1] && m.head.includes(/NOT FROM "([^"]+)"/.exec(cmd)![1]))).map((m) => m.uid).join(' ')}\r\n${tag} OK\r\n`);
         else if (cmd.startsWith('UID FETCH')) {
           if (mode === 'cai') return void (await w.abort(new Error('caiu')));
           const ids = cmd.split(' ')[2].split(',').map(Number);
@@ -170,6 +170,13 @@ describe('caixa da Ars', () => {
     expect(r.mensagens.map((m: any) => m.assunto)).toContain('M39');
     expect(r.mensagens.map((m: any) => m.assunto)).toContain('Proposta');
     expect(r.aviso).toMatch(/mais/);
+  });
+
+  it('avisos do próprio portal não tomam o lugar dos e-mails de verdade', async () => {
+    boxes.INBOX = [{ uid: 1, head: 'From: ana@exemplo.com\nSubject: Real', body: 'x' }, ...Array.from({ length: 40 }, (_, i) => ({ uid: 100 + i, head: 'From: Ars <contato@ars.teste>\nSubject: aviso', body: 'x' }))];
+    const r = await read('ex_1');
+    expect(r.mensagens.map((m: any) => m.assunto)).toEqual(['Real', 'Proposta']);
+    expect(r.aviso).toBeUndefined();
   });
 
   it.each([['senha', /senha/i], ['mudo', /não respondeu/], ['cai', /não respondeu/]] as const)('%s: avisa e segue, sem mostrar a senha', async (m, text) => {

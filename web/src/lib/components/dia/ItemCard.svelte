@@ -70,6 +70,7 @@
 		{#if open && a}
 			<div class="write">
 				{#if a.para}<p class="meta">Para: <b>{a.para}</b><br />Assunto: {a.assunto}</p>{/if}
+				{#if a.de}<p class="err">Atenção: a mensagem veio de <b>{a.de}</b>, mas pede resposta em outro endereço. Confira antes de enviar.</p>{/if}
 				<textarea rows="6" aria-label="Texto da mensagem" bind:value={texto}></textarea>
 			</div>
 		{/if}

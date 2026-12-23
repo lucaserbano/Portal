@@ -136,7 +136,7 @@ export default {
   fetch: async (request: Request, env: Env, ctx: ExecutionContext) => secured(await route(request, env, ctx)),
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
     // 7h, 13h e 19h são dos agentes; o resto é da madrugada
-    if (event.cron !== '0 6 * * *') return void ctx.waitUntil(tick(env, event.cron));
+    if (event.cron !== '0 6 * * *') return void ctx.waitUntil(tick(env, new Date(event.scheduledTime)));
     ctx.waitUntil(runBackup(env).then((r) => console.log('backup', JSON.stringify(r))));
     ctx.waitUntil(syncTasks(env, env.SITE_URL).then((r) => console.log('sync', JSON.stringify(r))).catch((e) => console.log('sync', String(e))));
     ctx.waitUntil(syncPosts(env, env.SITE_URL).then((r) => console.log('posts', JSON.stringify(r))).catch((e) => console.log('posts', String(e))));

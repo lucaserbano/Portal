@@ -102,9 +102,10 @@ async function read(env: Env, run: string, im: Imap): Promise<Mailbox> {
   // o que já foi entregue a uma execução que terminou não volta; se o agente parou no meio, volta
   const seen = new Set((await env.DB.prepare("SELECT s.id FROM mail_seen s JOIN agent_runs r ON r.id = s.run_id WHERE r.status = 'concluido' OR s.replied_at IS NOT NULL").all<{ id: string }>()).results.map((r) => r.id));
 
+  // os avisos que o portal manda para a própria caixa ficam de fora já na busca, para não ocupar o lugar dos outros
   const open = async (box: string, isSpam: boolean, max: number) => {
     const validity = (await im.run(`EXAMINE ${quote(box)}`)).map((l) => /UIDVALIDITY (\d+)/i.exec(l.text)?.[1]).find(Boolean) ?? '0';
-    const uids = (await im.run(`UID SEARCH SINCE ${+d}-${m}-${y}`)).flatMap((l) => (/^\* SEARCH/i.test(l.text) ? (l.text.match(/\d+/g) ?? []) : [])).map(Number);
+    const uids = (await im.run(`UID SEARCH SINCE ${+d}-${m}-${y} NOT FROM ${quote(env.ARS_IMAP_USER!)}`)).flatMap((l) => (/^\* SEARCH/i.test(l.text) ? (l.text.match(/\d+/g) ?? []) : [])).map(Number);
     const fresh: Found[] = uids.map((uid) => ({ uid, spam: isSpam, id: `ml_${isSpam ? 's' : 'e'}${validity}_${uid}` })).filter((f) => !seen.has(f.id)).sort((a, b) => b.uid - a.uid);
     const pick = fresh.slice(0, max);
     const got: (Message & { at: number; row: ReturnType<typeof parseMail> })[] = [];

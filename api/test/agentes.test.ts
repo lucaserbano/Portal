@@ -35,6 +35,8 @@ const at = (iso: string) => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(iso));
 };
+const clock = (h: number) => () => { const d = new Date(); d.setUTCHours(h, 0, 0, 0); return d; };
+const [at10, at16, at22] = [clock(10), clock(16), clock(22)];
 const item = (id: string, x: Record<string, unknown> = {}) => {
   const r: Record<string, unknown> = { id, run_id: 'r', agent: 'secretario', day: today(), kind: 'acao', title: id, state: 'novo', created_at: now(), updated_at: now(), ...x };
   return env.DB.prepare(`INSERT INTO agent_items (${Object.keys(r).join(',')}) VALUES (${Object.keys(r).map(() => '?').join(',')})`).bind(...Object.values(r)).run();
@@ -81,7 +83,7 @@ describe('disparo', () => {
     at('2026-12-22T09:30:00Z'); // terça, 6h30
     h = await session();
     await Promise.all([post('/day/start'), post('/day/start')]);
-    await tick(env, '0 10 * * MON-FRI');
+    await tick(env, at10());
     expect(sent.map((s) => s.url.split('/').at(-2)).sort()).toEqual(['trig_arquivista', 'trig_carteiro', 'trig_financeiro', 'trig_secretario']);
     expect(sent[0].url).toMatch(/^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_[a-z]+\/fire$/);
     expect(sent[0]).toMatchObject({ auth: 'Bearer sk-ant-oat01-SEGREDO', version: '2026-10-21', beta: null });
@@ -94,32 +96,43 @@ describe('disparo', () => {
 
   it('segunda inclui o conteudista; às 13h só o secretário; às 19h fecha', async () => {
     at('2026-12-21T10:00:30Z');
-    await tick(env, '0 10 * * MON-FRI');
+    await tick(env, at10());
     expect(sent).toHaveLength(5);
     at('2026-12-21T16:00:30Z');
-    await tick(env, '0 16 * * MON-FRI');
+    await tick(env, at16());
     expect(sent).toHaveLength(6);
     expect((await runs()).at(-1)).toMatchObject({ agent: 'secretario', slot: 'tarde' });
     at('2026-12-21T22:00:30Z');
-    await tick(env, '0 22 * * *');
+    await tick(env, at22());
     expect(await env.DB.prepare('SELECT ended_at FROM workdays').first('ended_at')).toBeTruthy();
   });
 
   it('pausado: nada roda sozinho, mas o botão funciona', async () => {
+    at('2026-12-22T10:00:30Z');
+    h = await session();
     expect((await call('/agents/settings', { method: 'PUT', headers: h, body: JSON.stringify({ paused: true }) })).status).toBe(200);
-    await tick(env, '0 10 * * MON-FRI');
-    await tick(env, '0 16 * * MON-FRI');
+    await tick(env, at10());
+    await tick(env, at16());
     expect(sent).toHaveLength(0);
     expect((await getDay()).started_at).toBeNull();
     await post('/day/start');
     expect(sent).toHaveLength(4);
   });
 
+  it('dia começado e finalizado antes das 7h não é reaberto pelo horário', async () => {
+    at('2026-12-22T09:30:00Z');
+    await openDay(env, 'botao');
+    await closeDay(env);
+    await tick(env, at10());
+    expect(sent).toHaveLength(0);
+    expect(await env.DB.prepare('SELECT ended_at FROM workdays').first('ended_at')).toBeTruthy();
+  });
+
   it('dia encerrado antes das 13h: o secretário não volta', async () => {
     at('2026-12-22T10:00:30Z');
-    await tick(env, '0 10 * * MON-FRI');
+    await tick(env, at10());
     await closeDay(env);
-    await tick(env, '0 16 * * MON-FRI');
+    await tick(env, at16());
     expect(sent).toHaveLength(4);
   });
 
@@ -169,6 +182,11 @@ describe('disparo', () => {
   });
 
   it('o fim de semana só roda pelo botão', async () => {
+    at('2026-12-26T10:00:30Z'); // sábado
+    await tick(env, at10());
+    await tick(env, at16());
+    expect(sent).toHaveLength(0);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM workdays').first('n')).toBe(0);
     expect((await fireAgents(env, 'manha', ['secretario'], 'botao')).fired).toBe(1);
   });
 });

@@ -1,5 +1,5 @@
 // Página do dia: o que a API devolve em /day
-export type Action = { tipo: string; titulo?: string; descricao?: string; prazo?: string; texto?: string; para?: string; assunto?: string; url?: string; formato?: string; linha?: string; ideia?: string };
+export type Action = { tipo: string; titulo?: string; descricao?: string; prazo?: string; texto?: string; para?: string; de?: string; assunto?: string; url?: string; formato?: string; linha?: string; ideia?: string };
 export type Item = {
 	id: string;
 	agent: string;

@@ -78,14 +78,17 @@ export async function fireAgents(env: Env, slot: string, ids: readonly AgentId[]
 /** Quem roda de manhã: às segundas entra o conteudista */
 const morning = (): AgentId[] => (new Date(`${today()}T12:00:00Z`).getUTCDay() === 1 ? [...DAILY, 'conteudista'] : DAILY);
 
-/** Horários do dia (UTC, ver wrangler.jsonc) */
-export async function tick(env: Env, cron: string) {
-  if (cron === '0 22 * * *') return closeDay(env);
-  if (await paused(env)) return;
-  if (cron === '0 10 * * MON-FRI') {
-    await openDay(env, 'horario');
-    await fireAgents(env, 'manha', morning(), 'horario');
-  } else if (cron === '0 16 * * MON-FRI' && (await isOpen(env))) await fireAgents(env, 'tarde', ['secretario'], 'horario');
+/** Horários do dia. O cron é um só (10h, 16h e 22h UTC = 7h, 13h e 19h em Brasília); os dias da semana são decididos aqui. */
+export async function tick(env: Env, when: Date) {
+  const hour = when.getUTCHours();
+  if (hour === 22) return closeDay(env);
+  const weekend = [0, 6].includes(when.getUTCDay()); // nestes horários o dia é o mesmo em UTC e em Brasília
+  if (weekend || (await paused(env))) return;
+  if (hour === 10) await openDay(env, 'horario');
+  // dia que o dono já finalizou continua finalizado
+  if (!(await isOpen(env))) return;
+  if (hour === 10) await fireAgents(env, 'manha', morning(), 'horario');
+  if (hour === 16) await fireAgents(env, 'tarde', ['secretario'], 'horario');
 }
 
 const view = (r: Row) => {

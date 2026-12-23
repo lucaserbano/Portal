@@ -7,8 +7,9 @@ export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00
 /** Início do dia em Brasília, em segundos */
 export const dayStart = (d: string) => Date.parse(`${d}T00:00:00-03:00`) / 1000;
 
+/** Só o botão reabre um dia já finalizado */
 export const openDay = (env: Env, by: 'horario' | 'botao') =>
-  env.DB.prepare('INSERT INTO workdays (day, started_at, started_by) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET ended_at = NULL, summary_json = NULL').bind(today(), now(), by).run();
+  env.DB.prepare(`INSERT INTO workdays (day, started_at, started_by) VALUES (?, ?, ?) ON CONFLICT(day) DO ${by === 'botao' ? 'UPDATE SET ended_at = NULL, summary_json = NULL' : 'NOTHING'}`).bind(today(), now(), by).run();
 
 export const isOpen = async (env: Env) => !!(await env.DB.prepare('SELECT 1 FROM workdays WHERE day = ? AND ended_at IS NULL').bind(today()).first());
 
