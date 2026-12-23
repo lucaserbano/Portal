@@ -14,10 +14,10 @@ export async function hmac(env: Env, data: string) {
   return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/[+/=]/g, (c) => ({ '+': '-', '/': '_', '=': '' })[c]!);
 }
 
-/** URL válida por ~7 dias (arredondada ao dia, para o navegador poder guardar em cache) */
-export async function signedUrl(env: Env, origin: string, key: string) {
+/** URL válida por ~7 dias (arredondada ao dia, para o navegador poder guardar em cache) ou por `seconds` exatos */
+export async function signedUrl(env: Env, origin: string, key: string, seconds?: number) {
   const day = 86400;
-  const exp = Math.ceil(Date.now() / 1000 / day) * day + 7 * day;
+  const exp = seconds ? Math.floor(Date.now() / 1000) + seconds : Math.ceil(Date.now() / 1000 / day) * day + 7 * day;
   return `${origin}/api/files/${encodeURIComponent(key)}?e=${exp}&s=${await hmac(env, `${key}:${exp}`)}`;
 }
 
@@ -34,6 +34,7 @@ export async function usedBytes(env: Env) {
           + (SELECT COALESCE(SUM(size),0) FROM script_images)
           + (SELECT COALESCE(SUM(brand_logo_size),0) FROM clients)
           + (SELECT COALESCE(SUM(cover_size),0) FROM themes)
+          + (SELECT COALESCE(SUM(size),0) FROM contracts)
           + (SELECT COALESCE(SUM(avatar_size),0) FROM ig_profiles)
           + (SELECT COALESCE(SUM(json_extract(j.value, '$.size')),0) FROM ig_profiles g, json_each(g.pinned_json) j WHERE j.type = 'object')
           + (SELECT COALESCE(SUM(json_extract(j.value, '$.size')),0) FROM ig_profiles g, json_each(g.highlights_json) j) AS n`,

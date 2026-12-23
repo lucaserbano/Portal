@@ -15,6 +15,7 @@ import { approvals, publicApprovals } from './approvals';
 import { finance } from './finance';
 import { mindmaps } from './mindmaps';
 import { projects } from './projects';
+import { contracts } from './contracts';
 import { meta, publicMeta } from './meta';
 import { forms, publicForms } from './forms';
 import { mailReady, sendMail } from './mail';
@@ -78,7 +79,8 @@ app.get('/files/:key{.+}', async (c) => {
   if (!obj) return c.text('Não encontrado.', 404);
   const h = new Headers();
   obj.writeHttpMetadata(h);
-  h.set('Cache-Control', 'private, max-age=86400');
+  // contrato: o link dura minutos e nada fica guardado no aparelho
+  h.set('Cache-Control', key.startsWith('contracts/') ? 'private, no-store' : 'private, max-age=86400');
   h.set('X-Content-Type-Options', 'nosniff');
   // Arquivo enviado nunca roda como página (evita HTML/JS malicioso)
   h.set('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
@@ -143,6 +145,7 @@ api.route('/', approvals);
 api.route('/', finance);
 api.route('/', mindmaps);
 api.route('/', projects);
+api.route('/', contracts);
 api.route('/', meta);
 api.route('/', share);
 api.route('/', widgetAdmin);
