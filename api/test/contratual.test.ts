@@ -70,3 +70,78 @@ describe('dados do contratado', () => {
     expect((await ask('PUT', '/business', { entry: { project_model: 'nada' } })).status).toBe(400);
   });
 });
+
+describe('contrato gerado do orçamento', () => {
+  const ME = { contractor: { name: 'Fulano de Tal', tax_id: '52998224725', address: 'Rua A, 1', city: 'Curitiba-PR' }, pix_key: 'pix@exemplo' };
+  const LEGAL = { legal_name: 'Ana Souza', tax_id: '11222333000181', address: 'Rua B, 2', contact_email: 'ana@exemplo.com' };
+  /** Orçamento aceito; devolve o id */
+  const accepted = async (who: object = { contact_name: 'Dra. Ana' }) => {
+    const { body } = await ask('POST', '/proposals', { title: 'Marca pessoal', ...who });
+    await ask('PATCH', `/proposals/${body.id}`, { items: [{ title: 'Identidade visual', detail: 'logo\ne paleta', cents: 500001 }], deadline_days: 60, status: 'aceito' });
+    return body.id as string;
+  };
+  const make = async (who?: object) => (await ask('POST', `/proposals/${await accepted(who)}/contract`)).body as { id: string; client_id: string };
+  beforeEach(async () => {
+    await seedClient();
+    await ask('PUT', '/business', ME);
+  });
+
+  it('só sai de orçamento aceito', async () => {
+    const { body } = await ask('POST', '/proposals', { title: 'X', contact_name: 'Y' });
+    expect((await ask('POST', `/proposals/${body.id}/contract`)).status).toBe(409);
+    expect((await ask('POST', '/proposals/nada/contract')).status).toBe(404);
+  });
+
+  it('contato novo vira cliente; pedir de novo devolve o mesmo contrato', async () => {
+    const p = await accepted();
+    const [a, b] = await Promise.all([ask('POST', `/proposals/${p}/contract`), ask('POST', `/proposals/${p}/contract`)]);
+    expect(a.body).toEqual(b.body);
+    expect((await ask('POST', `/proposals/${p}/contract`)).body).toEqual(a.body);
+    const cls = (await env.DB.prepare("SELECT id, name FROM clients WHERE name = 'Dra. Ana'").all()).results;
+    expect(cls).toEqual([{ id: a.body.client_id, name: 'Dra. Ana' }]);
+    expect((await ask('GET', `/proposals/${p}`)).body.contract).toMatchObject({ id: a.body.id, status: 'rascunho' });
+  });
+
+  it('cliente que já existe continua o mesmo', async () => {
+    expect((await make({ client_id: 'c_1' })).client_id).toBe('c_1');
+  });
+
+  it('preenche o texto com os dados atuais e diz o que falta', async () => {
+    const { id, client_id } = await make();
+    const before = (await ask('GET', `/contracts/${id}`)).body;
+    expect(before.missing).toEqual(['nome completo do cliente', 'CPF ou CNPJ do cliente', 'endereço do cliente', 'e-mail do cliente']);
+    expect((await ask('PATCH', `/contracts/${id}`, { status: 'enviado' })).status).toBe(409);
+    expect((await ask('PATCH', `/clients/${client_id}/legal`, { tax_id: '123' })).status).toBe(400);
+    expect((await ask('PATCH', `/clients/${client_id}/legal`, LEGAL)).status).toBe(200);
+    const { text, missing } = (await ask('GET', `/contracts/${id}`)).body;
+    expect(missing).toEqual([]);
+    for (const s of ['Ana Souza, CNPJ nº 11.222.333/0001-81', 'Fulano de Tal, CPF nº 529.982.247-25', '- Identidade visual: logo e paleta', '60 dias corridos', 'cinco mil reais e um centavo', 'pix@exemplo']) expect(text).toContain(s);
+    // o centavo que sobra fica na primeira parcela
+    expect(text.replace(/\u00a0/g, ' ')).toMatch(/R\$ 2\.500,01 na assinatura[\s\S]*R\$ 2\.500,00 na entrega/);
+  });
+
+  it('ao sair do rascunho, texto e dados congelam; voltar ao rascunho libera', async () => {
+    const { id, client_id } = await make();
+    await ask('PATCH', `/clients/${client_id}/legal`, LEGAL);
+    await ask('PATCH', `/contracts/${id}`, { body: 'Contrato de {{cliente_nome}} com {{contratado_nome}}' });
+    expect((await ask('PATCH', `/contracts/${id}`, { status: 'enviado' })).status).toBe(200);
+    await ask('PUT', '/business', { contractor: { name: 'Empresa LTDA', tax_id: '11222333000181' } });
+    expect((await ask('GET', `/contracts/${id}`)).body).toMatchObject({ text: 'Contrato de Ana Souza com Fulano de Tal', frozen: true });
+    expect((await ask('PATCH', `/contracts/${id}`, { body: 'outro' })).status).toBe(409);
+    await ask('PATCH', `/contracts/${id}`, { status: 'rascunho' });
+    expect((await ask('GET', `/contracts/${id}`)).body).toMatchObject({ text: 'Contrato de Ana Souza com Empresa LTDA', frozen: false });
+  });
+
+  it('usa o modelo de Ajustes quando houver', async () => {
+    await ask('PUT', '/business', { contract_model: 'Modelo revisado: {{valor_total}}' });
+    const { id } = await make();
+    expect((await ask('GET', `/contracts/${id}`)).body.text).toContain('Modelo revisado: R$');
+  });
+
+  it('os dados do cliente não aparecem na central nem no conector', async () => {
+    const { client_id } = await make();
+    await ask('PATCH', `/clients/${client_id}/legal`, LEGAL);
+    const { body } = await ask('GET', `/clients/${client_id}`);
+    expect(JSON.stringify(body)).not.toMatch(/11\.222\.333|Rua B/);
+  });
+});

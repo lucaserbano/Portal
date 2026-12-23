@@ -1,9 +1,14 @@
-// Contratos do cliente. Nesta fase o PDF assinado é enviado à mão; o cliente abre com o código de acesso.
+// Contratos do cliente. O texto sai do orçamento aceito; a assinatura é no gov.br, fora do portal, e o PDF
+// assinado é enviado aqui. O cliente abre com o código de acesso.
 import { Hono } from 'hono';
 import type { Env } from './index';
 import { newCode } from './access';
+import { business } from './business';
 import { signedUrl, usedBytes } from './files';
-import { type Row, day, line, newId, now } from './lib/base';
+import { money, split } from './finance';
+import { CONTRACT_MODEL, fill, inWords, taxId } from './legal';
+import { type Row, day, line, newId, now, today } from './lib/base';
+import { itemsOf, totalOf } from './proposals';
 
 const MAX_PDF = 20 * 1024 * 1024;
 const LINK_S = 10 * 60;
@@ -19,7 +24,105 @@ export async function visibleContracts(env: Env, origin: string, cid: string) {
 export const hasContracts = async (env: Env, cid: string) =>
   !!(await env.DB.prepare("SELECT 1 FROM contracts WHERE client_id = ? AND status != 'rascunho' AND r2_key IS NOT NULL LIMIT 1").bind(cid).first());
 
+/** Dados que entram nos campos do contrato: os congelados na emissão ou, no rascunho, os atuais */
+async function fieldsOf(env: Env, k: Row): Promise<Record<string, string>> {
+  if (k.fields_json) return JSON.parse(k.fields_json);
+  const [b, cl, p] = await Promise.all([
+    business(env),
+    env.DB.prepare('SELECT legal_name, tax_id, address, contact_email FROM clients WHERE id = ?').bind(k.client_id).first<Row>(),
+    env.DB.prepare('SELECT * FROM proposals WHERE id = ?').bind(k.proposal_id).first<Row>(),
+  ]);
+  const doc = (v: string) => {
+    const t = taxId(v);
+    return t ? `${t.kind} nº ${t.text}` : '';
+  };
+  const sum = p ? totalOf(p) : 0;
+  const [first, second] = split(sum);
+  return {
+    contratado_nome: b.contractor.name,
+    contratado_documento: doc(b.contractor.tax_id),
+    contratado_endereco: b.contractor.address,
+    cidade: b.contractor.city,
+    chave_pix: b.pix_key,
+    cliente_nome: cl?.legal_name ?? '',
+    cliente_documento: doc(cl?.tax_id ?? ''),
+    cliente_endereco: cl?.address ?? '',
+    cliente_email: cl?.contact_email ?? '',
+    projeto: p?.title ?? '',
+    servicos: p ? itemsOf(p).map((i) => `- ${i.title}${i.detail ? `: ${line(i.detail, 2000)}` : ''}`).join('\n') : '',
+    prazo: p?.deadline_days ? `${p.deadline_days} ${p.deadline_days === 1 ? 'dia corrido' : 'dias corridos'}` : '',
+    valor_total: sum ? money(sum) : '',
+    valor_extenso: sum ? inWords(sum) : '',
+    parcela_1: sum ? money(first) : '',
+    parcela_2: sum ? money(second) : '',
+    data: new Date(`${today()}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }),
+  };
+}
+
 export const contracts = new Hono<{ Bindings: Env }>();
+
+// Contrato a partir do orçamento aceito. Contato que ainda não é cliente vira cliente aqui.
+contracts.post('/proposals/:id/contract', async (c) => {
+  const p = await c.env.DB.prepare('SELECT * FROM proposals WHERE id = ?').bind(c.req.param('id')).first<Row>();
+  if (!p) return c.json({ error: 'Orçamento não encontrado.' }, 404);
+  const made = () => c.env.DB.prepare('SELECT id, client_id FROM contracts WHERE proposal_id = ?').bind(p.id).first<Row>();
+  const old = await made();
+  if (old) return c.json(old);
+  if (p.status !== 'aceito') return c.json({ error: 'O contrato sai de um orçamento aceito.' }, 409);
+  const id = newId('ct');
+  const cid: string = p.client_id ?? newId('cl');
+  const model = (await business(c.env)).contract_model || CONTRACT_MODEL;
+  const name = p.contact_name || p.accepted_name || 'Cliente novo';
+  try {
+    // tudo ou nada: se dois pedidos chegarem juntos, o segundo esbarra no contrato único e não cria outro cliente
+    await c.env.DB.batch([
+      ...(p.client_id
+        ? []
+        : [
+            c.env.DB.prepare('INSERT INTO clients (id, name, contact_phone, position, created_at, updated_at) SELECT ?, ?, ?, COALESCE(MAX(position), 0) + 1, ?, ? FROM clients').bind(cid, name, p.contact_phone, now(), now()),
+            c.env.DB.prepare('UPDATE proposals SET client_id = ? WHERE id = ?').bind(cid, p.id),
+          ]),
+      c.env.DB.prepare("UPDATE clients SET contact_email = COALESCE(NULLIF(contact_email, ''), ?), legal_name = COALESCE(NULLIF(legal_name, ''), ?) WHERE id = ?").bind(p.contact_email, p.accepted_name, cid),
+      c.env.DB.prepare('INSERT INTO contracts (id, client_id, proposal_id, title, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, cid, p.id, p.title, model, now(), now()),
+    ]);
+  } catch (e) {
+    const other = await made();
+    if (!other) throw e;
+    return c.json(other);
+  }
+  return c.json({ id, client_id: cid });
+});
+
+contracts.get('/contracts/:id', async (c) => {
+  const k = await c.env.DB.prepare('SELECT * FROM contracts WHERE id = ? AND body IS NOT NULL').bind(c.req.param('id')).first<Row>();
+  if (!k) return c.json({ error: 'Contrato não encontrado.' }, 404);
+  const [fields, b, client] = await Promise.all([
+    fieldsOf(c.env, k),
+    business(c.env),
+    c.env.DB.prepare('SELECT id, name, legal_name, tax_id, address, contact_email FROM clients WHERE id = ?').bind(k.client_id).first(),
+  ]);
+  return c.json({
+    contract: { id: k.id, title: k.title, status: k.status, signed_on: k.signed_on, proposal_id: k.proposal_id, body: k.body, url: k.r2_key ? await signedUrl(c.env, new URL(c.req.url).origin, k.r2_key, 3600) : null },
+    ...fill(k.body, fields),
+    frozen: !!k.fields_json,
+    reviewed: b.reviewed,
+    client,
+  });
+});
+
+// Quem assina pelo cliente { legal_name?, tax_id?, address?, contact_email? }
+contracts.patch('/clients/:id/legal', async (c) => {
+  const b = await c.req.json<Row>();
+  const set: Row = {};
+  for (const [k, max] of [['legal_name', 200], ['address', 300], ['contact_email', 200]] as const) if (b[k] !== undefined) set[k] = line(b[k], max);
+  if (b.tax_id !== undefined) {
+    const id = taxId(b.tax_id);
+    if (!id && line(b.tax_id, 40)) return c.json({ error: 'CPF ou CNPJ inválido. Confira os números.' }, 400);
+    set.tax_id = id?.text ?? '';
+  }
+  if (Object.keys(set).length) await c.env.DB.prepare(`UPDATE clients SET ${Object.keys(set).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...Object.values(set), c.req.param('id')).run();
+  return c.json({ ok: true });
+});
 
 contracts.get('/clients/:id/contracts', async (c) => {
   const cid = c.req.param('id');
@@ -31,7 +134,7 @@ contracts.get('/clients/:id/contracts', async (c) => {
   const origin = new URL(c.req.url).origin;
   return c.json({
     has_code: !!cl.access_code_hash,
-    contracts: await Promise.all(rows.results.map(async ({ r2_key, ...x }) => ({ ...x, url: r2_key ? await signedUrl(c.env, origin, r2_key, 3600) : null }))),
+    contracts: await Promise.all(rows.results.map(async ({ r2_key, body, fields_json, ...x }) => ({ ...x, generated: body !== null, url: r2_key ? await signedUrl(c.env, origin, r2_key, 3600) : null }))),
   });
 });
 
@@ -45,16 +148,33 @@ contracts.post('/clients/:id/contracts', async (c) => {
   return c.json({ id });
 });
 
-// { title?, status?, signed_on?, project_id? }
+// { title?, status?, signed_on?, project_id?, body? }
 contracts.patch('/contracts/:id', async (c) => {
   const b = await c.req.json<Row>();
-  const cur = await c.env.DB.prepare('SELECT client_id FROM contracts WHERE id = ?').bind(c.req.param('id')).first<Row>();
+  const cur = await c.env.DB.prepare('SELECT * FROM contracts WHERE id = ?').bind(c.req.param('id')).first<Row>();
   if (!cur) return c.json({ error: 'Contrato não encontrado.' }, 404);
   const set: Row = { updated_at: now() };
+  if (b.body !== undefined) {
+    if (cur.body === null || cur.status !== 'rascunho') return c.json({ error: 'O texto só muda enquanto o contrato está em rascunho.' }, 409);
+    set.body = String(b.body ?? '').trim().slice(0, 60_000);
+    if (!set.body) return c.json({ error: 'O contrato não pode ficar vazio.' }, 400);
+  }
   if (line(b.title, 200)) set.title = line(b.title, 200);
   if (b.status !== undefined) {
     if (!STATUS.includes(b.status)) return c.json({ error: 'Situação inválida.' }, 400);
     set.status = b.status;
+    if (cur.body !== null && b.status !== cur.status) {
+      if (b.status === 'rascunho') {
+        if (cur.status !== 'enviado') return c.json({ error: 'Contrato assinado não volta a rascunho.' }, 409);
+        set.fields_json = null;
+      } else if (!cur.fields_json) {
+        // emitido: os dados deste momento ficam gravados e não mudam mais
+        const fields = await fieldsOf(c.env, cur);
+        const { missing } = fill(set.body ?? cur.body, fields);
+        if (missing.length) return c.json({ error: `Falta preencher: ${missing.join(', ')}.` }, 409);
+        set.fields_json = JSON.stringify(fields);
+      }
+    }
   }
   if (b.signed_on !== undefined) {
     set.signed_on = day(b.signed_on);
