@@ -68,7 +68,7 @@ export async function buildMarkdownFiles(env: Env) {
 }
 
 // Fora do backup: chaves de acesso (não servem para restaurar), o controle do próprio D1 e quem escreveu para a caixa da Ars
-// (sai do banco em 60 dias, mas ficaria para sempre no histórico do Git)
+// (com o texto até o carteiro ler; sai do banco em 60 dias, mas ficaria para sempre no histórico do Git)
 const SKIP = ['sessions', 'login_attempts', 'unlock_attempts', 'd1_migrations', 'mail_seen'];
 
 async function dataFiles(env: Env) {

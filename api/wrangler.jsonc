@@ -44,8 +44,7 @@
     "LOGIN_USER": "pyle",
     // remetente dos e-mails; o domínio precisa estar verificado no Resend
     "MAIL_FROM": "Ars <contato@arsbranding.com.br>",
-    // caixa lida pelo carteiro; só liga quando o segredo ARS_IMAP_PASSWORD também existe
-    "ARS_IMAP_HOST": "imap.hostinger.com",
+    // caixa da Ars: quem lê é o GitHub (rotina caixa.yml do repositório de dados, onde fica a senha)
     "ARS_IMAP_USER": "contato@arsbranding.com.br",
     // verificação contra robôs: chave pública; só liga quando o segredo TURNSTILE_SECRET também existe
     "TURNSTILE_SITE_KEY": "0x4AAAAAAG9I6kdf9Yyetgkx"
@@ -53,5 +52,5 @@
   // UTC. 06:00 = 3h em Brasília: backup e manutenção. 10:00, 16:00 e 22:00 = 7h, 13h e 19h: agentes (src/agents.ts).
   // Um gatilho só para os três: o plano grátis tem limite de gatilhos por conta.
   "triggers": { "crons": ["0 6 * * *", "0 10,16,22 * * *"] }
-  // Segredos (wrangler secret put): PASSWORD_HASH, GITHUB_TOKEN, FILE_KEY, ICLOUD_EMAIL, ICLOUD_APP_PASSWORD, RESEND_API_KEY, NOTIFY_EMAIL, META_TOKEN, TURNSTILE_SECRET, FIRE_CARTEIRO, FIRE_SECRETARIO, FIRE_ARQUIVISTA, FIRE_FINANCEIRO, FIRE_CONTEUDISTA, ARS_IMAP_PASSWORD
+  // Segredos (wrangler secret put): PASSWORD_HASH, GITHUB_TOKEN, FILE_KEY, ICLOUD_EMAIL, ICLOUD_APP_PASSWORD, RESEND_API_KEY, NOTIFY_EMAIL, META_TOKEN, TURNSTILE_SECRET, FIRE_CARTEIRO, FIRE_SECRETARIO, FIRE_ARQUIVISTA, FIRE_FINANCEIRO, FIRE_CONTEUDISTA
 }

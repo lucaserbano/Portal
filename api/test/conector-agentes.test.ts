@@ -217,3 +217,32 @@ describe('endereço dos agentes', () => {
     expect(await list(AG, p.token)).toBe(401);
   });
 });
+
+describe('carteiro: o que já foi visto', () => {
+  const since = async (id: string) => Date.parse((await start(await run('carteiro', id))).out.dados.gmail_desde) / 1000;
+  const began = (id: string, t: number) => env.DB.prepare('UPDATE agent_runs SET started_at = ? WHERE id = ?').bind(t, id).run();
+
+  it('a data do Gmail só avança quando ele diz que leu o Gmail', async () => {
+    const day = 86400;
+    expect(Math.abs((await since('ex_1')) - (now() - 4 * day))).toBeLessThan(5);
+    await began('ex_1', now() - 2 * day);
+    await finish('ex_1', []); // não conseguiu buscar
+    expect(Math.abs((await since('ex_2')) - (now() - 4 * day))).toBeLessThan(5);
+    await began('ex_2', now() - day);
+    await finish('ex_2', [], { gmail_lido: false });
+    expect(Math.abs((await since('ex_3')) - (now() - 4 * day))).toBeLessThan(5);
+    await began('ex_3', now() - 3600);
+    await finish('ex_3', [], { gmail_lido: true });
+    expect(Math.abs((await since('ex_4')) - (now() - 3600))).toBeLessThan(5);
+  });
+
+  it('ao terminar, o texto dos e-mails entregues é apagado; o dos outros fica', async () => {
+    await env.DB.prepare("INSERT INTO mail_seen (id, from_addr, subject, sent_at, seen_at, text) VALUES ('ml_e1_1', 'ana@exemplo.com', 'Oi', ?1, ?1, 'conteúdo')").bind(now() - 60).run();
+    const r = await start(await run('carteiro', 'ex_5'));
+    expect(r.out.dados.caixa_ars.mensagens).toMatchObject([{ texto: 'conteúdo' }]);
+    await env.DB.prepare("INSERT INTO mail_seen (id, from_addr, subject, sent_at, seen_at, text) VALUES ('ml_e1_2', 'bia@exemplo.com', 'Oi', ?1, ?1, 'chegou depois')").bind(now()).run();
+    await finish('ex_5', [{ tipo: 'acao', titulo: 'Responder', acao: { tipo: 'responder_email', mensagem_id: 'ml_e1_1', texto: 'Olá' } }]);
+    expect((await env.DB.prepare('SELECT text FROM mail_seen ORDER BY id').all<any>()).results).toEqual([{ text: '' }, { text: 'chegou depois' }]);
+    expect(JSON.parse((await items())[0].action_json)).toMatchObject({ para: 'ana@exemplo.com' });
+  });
+});

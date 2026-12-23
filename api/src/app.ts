@@ -11,6 +11,7 @@ import { agenda } from './agenda';
 import { agents } from './agents';
 import { items } from './items';
 import { boards } from './boards';
+import { caixa } from './caixa';
 import { syncTasks } from './caldav';
 import { editorial } from './editorial';
 import { approvals, publicApprovals } from './approvals';
@@ -108,6 +109,8 @@ app.route('/', publicHub);
 app.route('/', publicProposals);
 app.route('/', widgetPublic);
 app.route('/', loginImage);
+// a rotina do GitHub que lê a caixa da Ars: sem sessão, confere o certificado dela
+app.route('/', caixa);
 
 // ---------- Tudo abaixo exige sessão ----------
 export const api = new Hono<{ Bindings: Env }>();

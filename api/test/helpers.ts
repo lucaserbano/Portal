@@ -34,7 +34,7 @@ export async function session(userAgent = 'teste'): Promise<Record<string, strin
 
 /** As únicas rotas que podem existir sem login. Rota nova aberta sem querer = teste vermelho. */
 const OPEN = [
-  'GET /health', 'POST /auth/login', 'GET /files/:key{.+}', 'GET /mimg', 'GET /widget', 'GET /public/login-image', 'GET /public/config',
+  'GET /health', 'POST /auth/login', 'POST /caixa-ars', 'GET /files/:key{.+}', 'GET /mimg', 'GET /widget', 'GET /public/login-image', 'GET /public/config',
   'GET /public/c/:token', 'GET /public/t/:token', 'GET /public/r/:token',
   'GET /public/a/:token', 'POST /public/a/:token', 'GET /public/forms/:slug', 'POST /public/forms/:slug',
   ...['tarefas', 'aprovar', 'posts', 'metricas', 'formularios', 'contrato', 'reuniao'].map((s) => `GET /public/c/:token/${s}`),

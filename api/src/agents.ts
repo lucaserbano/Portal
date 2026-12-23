@@ -2,6 +2,7 @@
 // que trabalha na assinatura do dono e devolve os cartões pelo conector dos agentes (ver agent-tools.ts).
 import { Hono } from 'hono';
 import type { Env } from './index';
+import { mailboxOn } from './caixa';
 import { closeDay, dayItems, isOpen, openDay } from './day';
 import { type Row, newId, now, today } from './lib/base';
 
@@ -139,7 +140,7 @@ agents.post('/agents/:agent/run', async (c) => {
   return c.json(await fireAgents(c.env, `x:${now()}`, [a.id], 'botao'));
 });
 
-agents.get('/agents/settings', async (c) => c.json({ paused: await paused(c.env), mailbox: !!c.env.ARS_IMAP_PASSWORD, url: `${c.env.AGENTS_URL ?? c.env.SITE_URL}/mcp`, agents: AGENTS.map((a) => ({ ...a, connected: !!secret(c.env, a.id) })) }));
+agents.get('/agents/settings', async (c) => c.json({ paused: await paused(c.env), mailbox: await mailboxOn(c.env), url: `${c.env.AGENTS_URL ?? c.env.SITE_URL}/mcp`, agents: AGENTS.map((a) => ({ ...a, connected: !!secret(c.env, a.id) })) }));
 agents.put('/agents/settings', async (c) => {
   const b = await c.req.json<Row>();
   await c.env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(KEY, JSON.stringify({ paused: !!b.paused })).run();

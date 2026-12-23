@@ -6,7 +6,7 @@ import { mcpHandler } from './mcp';
 import { agentHandler } from './agent-tools';
 import { runBackup } from './backup';
 import { tick } from './agents';
-import { pruneMail } from './imap';
+import { pruneMail } from './caixa';
 import { syncPosts, syncTasks } from './caldav';
 import { metaDaily } from './meta';
 import { pruneActivity } from './activity';
@@ -51,10 +51,8 @@ export interface Env {
   FIRE_ARQUIVISTA?: string;
   FIRE_FINANCEIRO?: string;
   FIRE_CONTEUDISTA?: string;
-  /** caixa de e-mail da Ars, só leitura (ver imap.ts); a senha é segredo */
-  ARS_IMAP_HOST?: string;
+  /** endereço da caixa da Ars (quem a lê é o GitHub: ver caixa.ts) */
   ARS_IMAP_USER?: string;
-  ARS_IMAP_PASSWORD?: string;
   /** só para testes locais: outra base da Graph API */
   META_GRAPH?: string;
   /** só para testes locais: um Claude de mentira no lugar de api.anthropic.com */

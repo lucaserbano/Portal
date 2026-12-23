@@ -74,6 +74,8 @@ async function publish(env: Env, run: Row, a: Row) {
   for (const k of (Array.isArray(a.encerrar) ? a.encerrar : []).slice(0, 60)) {
     stmts.push(env.DB.prepare("UPDATE agent_items SET state = 'feito', result = 'Resolvido fora daqui.', decided_at = ?, updated_at = ? WHERE agent = ? AND key = ? AND key != '' AND state IN ('novo', 'adiado')").bind(t, t, agent, line(k, 80)));
   }
+  // e-mails já entregues a ele: o texto não é mais necessário
+  if (agent === 'carteiro') stmts.push(env.DB.prepare("UPDATE mail_seen SET text = '' WHERE run_id = ?").bind(run.id));
   const used = new Set<string>();
   for (const i of list) {
     const kind = i.tipo === 'acao' ? 'acao' : 'feito';
@@ -148,13 +150,14 @@ const TOOLS: Tool[] = [
           ),
         },
         encerrar: { type: 'array', items: { type: 'string' }, description: 'chaves de cartoes_abertos que já se resolveram' },
+        gmail_lido: { type: 'boolean', description: 'só o carteiro: true se a busca no Gmail funcionou nesta execução' },
       },
       ['execucao', 'resumo', 'itens'],
     ),
     run: async (a, env) => {
       const id = String(a.execucao ?? '');
       // marca antes de gravar: duas entregas ao mesmo tempo não criam cartões em dobro
-      const run = await env.DB.prepare("UPDATE agent_runs SET status = 'concluido', summary = ?, finished_at = ? WHERE id = ? AND status = 'rodando' RETURNING id, agent").bind(long(a.resumo, 600), now(), id).first<Row>();
+      const run = await env.DB.prepare("UPDATE agent_runs SET status = 'concluido', summary = ?, finished_at = ?, gmail_ok = ? WHERE id = ? AND status = 'rodando' RETURNING id, agent").bind(long(a.resumo, 600), now(), a.gmail_lido === true ? 1 : 0, id).first<Row>();
       if (!run) {
         const cur = await env.DB.prepare('SELECT status FROM agent_runs WHERE id = ?').bind(id).first<Row>();
         throw new Error(cur?.status === 'pedido' ? 'Chame iniciar_execucao antes.' : 'Execução inexistente ou já encerrada.');

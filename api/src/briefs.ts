@@ -2,10 +2,10 @@
 // Nunca entram CPF, endereço, telefone, e-mail de cliente, valores de contrato assinado ou códigos de links.
 import type { Env } from './index';
 import type { AgentId } from './agents';
+import { readMailbox } from './caixa';
 import { listEvents } from './caldav';
 import { addDays, dayStart } from './day';
 import { type Item, duesBetween, monthItems, money } from './finance';
-import { readMailbox } from './imap';
 import { type Row, now, today } from './lib/base';
 
 const cut = (v: unknown, n: number) => {
@@ -106,8 +106,8 @@ async function conteudista(env: Env) {
 
 async function carteiro(env: Env, run: string) {
   const [last, cls, ars] = await Promise.all([
-    // o início, e não o fim: o que chegou enquanto ele trabalhava também conta
-    env.DB.prepare("SELECT started_at FROM agent_runs WHERE agent = 'carteiro' AND status = 'concluido' ORDER BY started_at DESC LIMIT 1").first<{ started_at: number }>(),
+    // só conta a execução que leu o Gmail de fato. O início, e não o fim: o que chegou enquanto ele trabalhava também entra
+    env.DB.prepare("SELECT started_at FROM agent_runs WHERE agent = 'carteiro' AND status = 'concluido' AND gmail_ok = 1 ORDER BY started_at DESC LIMIT 1").first<{ started_at: number }>(),
     all(env, 'SELECT id, name FROM clients WHERE archived = 0 ORDER BY position LIMIT 60'),
     readMailbox(env, run),
   ]);
