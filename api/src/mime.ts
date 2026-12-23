@@ -1,5 +1,6 @@
 // Lê uma mensagem de e-mail (cabeçalhos + começo do corpo) e devolve o essencial em texto.
 // Feito para mensagens tortas: codificação errada, texto cortado no meio, só HTML. Nunca dá erro.
+// Laços simples no lugar de regex onde passa cada byte: o plano grátis dá 10 ms de processamento por execução.
 
 const MAX_TEXT = 4000;
 const raw = (b: Uint8Array) => {
@@ -7,7 +8,11 @@ const raw = (b: Uint8Array) => {
   for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
   return s;
 };
-const bytes = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0) & 255);
+function bytes(s: string) {
+  const b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return b;
+}
 function decode(b: Uint8Array, charset = 'utf-8') {
   try {
     return new TextDecoder(charset.trim()).decode(b);
@@ -24,12 +29,43 @@ function unb64(s: string) {
     return new Uint8Array();
   }
 }
-const unqp = (s: string) => bytes(s.replace(/=\r?\n/g, '').replace(/=([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+const hex = (c: number) => (c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1);
+/** Quoted-printable: =E1 vira um byte; = no fim da linha junta com a próxima */
+function unqp(s: Uint8Array) {
+  const b = new Uint8Array(s.length);
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === 61 && i + 1 < s.length) {
+      if (s[i + 1] === 10) {
+        i++;
+        continue;
+      }
+      if (i + 2 < s.length) {
+        if (s[i + 1] === 13 && s[i + 2] === 10) {
+          i += 2;
+          continue;
+        }
+        const a = hex(s[i + 1]);
+        const z = hex(s[i + 2]);
+        if (a >= 0 && z >= 0) {
+          b[n++] = a * 16 + z;
+          i += 2;
+          continue;
+        }
+      }
+    }
+    b[n++] = c;
+  }
+  return b.subarray(0, n);
+}
+/** Texto só para procurar: cada byte vira um caractere, então as posições são as mesmas dos bytes */
+const seek = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
 
 /** =?utf-8?B?…?= nos cabeçalhos. Pedaços vizinhos são unidos antes de decodificar: uma letra pode estar cortada entre eles. */
 function words(s: string) {
   const out = s.replace(/(=\?[^?\s]+\?[BbQq]\?[^?]*\?=)(\s+(?==\?[^?\s]+\?[BbQq]\?))?/g, '$1').replace(/(?:=\?[^?\s]+\?[BbQq]\?[^?]*\?=)+/g, (group) => {
-    const parts = [...group.matchAll(/=\?([^?\s]+)\?([BbQq])\?([^?]*)\?=/g)].map((m) => ({ cs: m[1].split('*')[0].toLowerCase(), b: /b/i.test(m[2]) ? unb64(m[3]) : unqp(m[3].replace(/_/g, ' ')) }));
+    const parts = [...group.matchAll(/=\?([^?\s]+)\?([BbQq])\?([^?]*)\?=/g)].map((m) => ({ cs: m[1].split('*')[0].toLowerCase(), b: /b/i.test(m[2]) ? unb64(m[3]) : unqp(bytes(m[3].replace(/_/g, ' '))) }));
     let text = '';
     for (let i = 0; i < parts.length; ) {
       let joined = '';
@@ -87,27 +123,35 @@ const html = (s: string) =>
     .replace(/&(#?\w{1,10});/g, entity);
 
 /** Procura o texto: puro de preferência; senão, o HTML */
-function find(h: Headers, body: string, depth: number): { plain?: string; html?: string } {
+function find(h: Headers, body: Uint8Array, depth: number): { plain?: string; html?: string } {
   const type = (h['content-type'] ?? 'text/plain').toLowerCase();
   if (/^attachment/i.test(h['content-disposition'] ?? '')) return {};
   if (type.startsWith('multipart/')) {
     const mark = param(h['content-type'], 'boundary');
     const got: { plain?: string; html?: string } = {};
     if (!mark || depth > 5) return got;
-    for (const p of ('\r\n' + body).split('\r\n--' + mark).slice(1, 20)) {
-      if (p.startsWith('--')) break;
-      const at = p.search(/\r?\n\r?\n/);
-      if (at < 0) continue;
-      const r = find(headers(p.slice(0, at).trim()), p.slice(at).replace(/^\r?\n\r?\n/, ''), depth + 1);
-      got.plain ??= r.plain;
-      got.html ??= r.html;
-      if (got.plain) break;
+    const str = seek(body);
+    const sep = '--' + mark;
+    // cada parte vai de uma divisão até a próxima (ou até o corte)
+    for (let at = str.startsWith(sep) ? 0 : str.indexOf('\n' + sep) + 1 || -1, n = 0; at >= 0 && n < 20; n++) {
+      const start = at + sep.length;
+      if (str.startsWith('--', start)) break;
+      const next = str.indexOf('\n' + sep, start);
+      const end = next < 0 ? str.length : next - (str[next - 1] === '\r' ? 1 : 0);
+      const gap = /\r?\n\r?\n/.exec(str.slice(start, end));
+      if (gap) {
+        const r = find(headers(str.slice(start, start + gap.index).trim()), body.subarray(start + gap.index + gap[0].length, end), depth + 1);
+        got.plain ??= r.plain;
+        got.html ??= r.html;
+        if (got.plain) break;
+      }
+      at = next < 0 ? -1 : next + 1;
     }
     return got;
   }
   if (!/^text\/(plain|html)/.test(type)) return {};
   const enc = (h['content-transfer-encoding'] ?? '').toLowerCase();
-  const text = decode(enc.includes('base64') ? unb64(body) : enc.includes('quoted') ? unqp(body) : bytes(body), param(h['content-type'] ?? '', 'charset') || 'utf-8');
+  const text = decode(enc.includes('base64') ? unb64(seek(body)) : enc.includes('quoted') ? unqp(body) : body, param(h['content-type'] ?? '', 'charset') || 'utf-8');
   return type.startsWith('text/html') ? { html: html(text) } : { plain: text };
 }
 
@@ -125,7 +169,7 @@ const line = (s: string, max: number) => s.replace(/[\s\u0000-\u001f]+/g, ' ').t
 export function parseMail(head: Uint8Array, body: Uint8Array) {
   const h = headers(raw(head));
   const from = address(h.from);
-  const got = find(h, raw(body), 0);
+  const got = find(h, body, 0);
   const text = tidy(got.plain?.trim() ? got.plain : (got.html ?? ''));
   return {
     from_name: line(words(from.name), 120),

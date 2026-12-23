@@ -8,7 +8,7 @@ import { parseMail } from './mime';
 const DAYS = 4; // cobre o fim de semana: de sexta às 7h até segunda às 7h
 const MAX = 20;
 const MAX_SPAM = 6;
-const BODY_BYTES = 12_000;
+const BODY_BYTES = 8_000; // sobra para 4.000 caracteres de texto e cabe no processamento do plano grátis
 const MAX_BYTES = 2_000_000;
 
 type Socket = { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array>; close(): Promise<unknown> };
