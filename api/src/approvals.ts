@@ -1,13 +1,14 @@
 // Aprovação pelo cliente (link secreto /a/<token>, sem login). Um pedido junta, sem separar por mês:
 //   tema  = ainda sem roteiro: o cliente aprova a ideia antes de escrever
 //   post  = tema com roteiro: o cliente aprova o post pronto (capa, imagens, legenda)
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { Env } from './index';
 import { brandOf, signedUrl } from './files';
 import { sha256 } from './auth';
 import { humanCheck } from './turnstile';
 import { sendMail, mailReady } from './mail';
 import { publicProfile, syncPostsLater } from './editorial';
+import { clientMarkdown } from './markdown';
 
 const now = () => Math.floor(Date.now() / 1000);
 const newId = (p: string) => `${p}_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -27,9 +28,9 @@ async function liveItems(env: Env, origin: string, a: Row) {
   const themes = new Map(
     (await env.DB.prepare(`SELECT * FROM themes WHERE id IN (${q})`).bind(...ids).all<Row>()).results.map((t) => [t.id, t]),
   );
-  // roteiro mais recente de cada tema: legenda, hashtags e imagens (slides)
+  // roteiro mais recente de cada tema: texto, legenda, hashtags e imagens (slides)
   const scripts = new Map<string, Row>();
-  for (const s of (await env.DB.prepare(`SELECT id, theme_id, caption, hashtags FROM scripts WHERE theme_id IN (${q}) ORDER BY updated_at`).bind(...ids).all<Row>()).results)
+  for (const s of (await env.DB.prepare(`SELECT id, theme_id, caption, hashtags, body_md FROM scripts WHERE theme_id IN (${q}) ORDER BY updated_at`).bind(...ids).all<Row>()).results)
     scripts.set(s.theme_id, s);
   const sids = [...scripts.values()].map((s) => s.id);
   const imgs = sids.length
@@ -55,10 +56,45 @@ async function liveItems(env: Env, origin: string, a: Row) {
         cover: t.cover_key ? await signedUrl(env, origin, t.cover_key) : null,
         caption: post ? (s?.caption ?? '') : '',
         hashtags: post ? (s?.hashtags ?? '') : '',
+        script: post ? clientMarkdown(s?.body_md ?? '') : '',
         images,
       };
     }),
   );
+}
+
+const hasPosts = (a: Row) => (JSON.parse(a.items_json || '[]') as Snap[]).some((x) => itemKind(a, x) === 'post');
+
+/** O pedido como o cliente vê (página /a e central) */
+export async function approvalView(env: Env, origin: string, a: Row) {
+  return {
+    kind: a.kind,
+    title: a.title,
+    intro: a.intro,
+    closed: !!a.closed_at,
+    responded_at: a.responded_at,
+    response: a.response_json ? JSON.parse(a.response_json) : null,
+    items: await liveItems(env, origin, a),
+  };
+}
+
+/** Prévia do feed: os posts com data do cliente (os da aprovação aparecem no lugar deles) */
+async function approvalFeed(env: Env, origin: string, cid: string, handle: string | null) {
+  const ps = (
+    await env.DB.prepare("SELECT id, title, format, status, publish_at, cover_key FROM themes WHERE client_id = ? AND publish_at IS NOT NULL AND status != 'descartado'").bind(cid).all<Row>()
+  ).results;
+  return {
+    profile: await publicProfile(env, origin, cid),
+    handle: handle ?? '',
+    posts: await Promise.all(ps.map(async ({ cover_key, ...p }) => ({ ...p, cover: cover_key ? await signedUrl(env, origin, cover_key) : null }))),
+  };
+}
+
+/** Quantos temas e posts esperam a primeira resposta do cliente */
+export async function pendingApprovals(env: Env, cid: string) {
+  const rows = (await env.DB.prepare('SELECT kind, items_json FROM approvals WHERE client_id = ? AND closed_at IS NULL AND responded_at IS NULL').bind(cid).all<Row>()).results;
+  const kinds = rows.flatMap((a) => (JSON.parse(a.items_json || '[]') as Snap[]).map((x) => itemKind(a, x)));
+  return { temas: kinds.filter((k) => k === 'tema').length, posts: kinds.filter((k) => k === 'post').length };
 }
 
 const summary = (a: Row) => {
@@ -165,32 +201,11 @@ publicApprovals.get('/public/a/:token', async (c) => {
   if (!a) return c.json({ error: 'Este link não está mais ativo.' }, 404);
   const origin = new URL(c.req.url).origin;
   const cl = await c.env.DB.prepare('SELECT * FROM clients WHERE id = ?').bind(a.client_id).first<Row>();
-  let feed: { profile: unknown; handle: string; posts: unknown[] } | null = null;
-  const snapAll: Snap[] = JSON.parse(a.items_json || '[]');
-  if (snapAll.some((x) => itemKind(a, x) === 'post')) {
-    // prévia do feed: os posts com data do cliente (os desta aprovação aparecem no lugar deles)
-    const ps = (
-      await c.env.DB.prepare("SELECT id, title, format, status, publish_at, cover_key FROM themes WHERE client_id = ? AND publish_at IS NOT NULL AND status != 'descartado'")
-        .bind(a.client_id)
-        .all<Row>()
-    ).results;
-    feed = {
-      profile: await publicProfile(c.env, origin, a.client_id),
-      handle: a.handle ?? '',
-      posts: await Promise.all(ps.map(async ({ cover_key, ...p }) => ({ ...p, cover: cover_key ? await signedUrl(c.env, origin, cover_key) : null }))),
-    };
-  }
   c.header('Cache-Control', 'no-store');
   return c.json({
     client: a.client,
-    kind: a.kind,
-    title: a.title,
-    intro: a.intro,
-    closed: !!a.closed_at,
-    responded_at: a.responded_at,
-    response: a.response_json ? JSON.parse(a.response_json) : null,
-    items: await liveItems(c.env, origin, a),
-    feed,
+    ...(await approvalView(c.env, origin, a)),
+    feed: hasPosts(a) ? await approvalFeed(c.env, origin, a.client_id, a.handle) : null,
     brand: await brandOf(c.env, origin, cl),
   });
 });
@@ -198,7 +213,11 @@ publicApprovals.get('/public/a/:token', async (c) => {
 // { items: { <id>: { ok, note } }, general?, website? (isca) }
 publicApprovals.post('/public/a/:token', async (c) => {
   const a = await byToken(c.env, c.req.param('token'));
-  if (!a) return c.json({ error: 'Este link não está mais ativo.' }, 404);
+  return a ? answerApproval(c, a) : c.json({ error: 'Este link não está mais ativo.' }, 404);
+});
+
+/** Grava a resposta do cliente (link /a ou central). `a` é a linha de approvals com o nome do cliente em `client`. */
+export async function answerApproval(c: Context<{ Bindings: Env }>, a: Row) {
   if (a.closed_at) return c.json({ error: 'Esta aprovação já foi encerrada.' }, 403);
   const b = await c.req.json<Row>().catch(() => ({}) as Row);
   if (b.website) return c.json({ ok: true });
@@ -247,5 +266,4 @@ publicApprovals.post('/public/a/:token', async (c) => {
     `\n\nVer no portal: ${c.env.SITE_URL}/clientes/${a.client_id}?aba=aprovacoes`;
   c.executionCtx.waitUntil(sendMail(c.env, { subject: `${a.client}: ${ok}/${snap.length} aprovados (${a.title})`, text }).catch((e) => console.log('mail', String(e))));
   return c.json({ ok: true, responded_at: t });
-});
-
+}

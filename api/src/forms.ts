@@ -1,5 +1,5 @@
 // Fase 6: formulários (construtor, link público, respostas, aviso por e-mail, Google Forms, tarefa a partir da resposta)
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { Env } from './index';
 import { sendMail } from './mail';
 import { brandOf } from './files';
@@ -100,11 +100,11 @@ function answersText(fields: Field[], answers: Answer[]) {
 }
 
 // ---------- Aviso por e-mail (Resend, plano grátis) ----------
-async function notify(env: Env, form: Row, answers: Answer[]) {
+async function notify(env: Env, form: Row, answers: Answer[], who = '') {
   if (!form.notify) return;
   const fields: Field[] = JSON.parse(form.fields);
-  const text = `Nova resposta em “${form.title}”.\n\n${answersText(fields, answers)}\n\nVer no portal: ${env.SITE_URL}/formularios/${form.id}`;
-  await sendMail(env, { subject: `Nova resposta: ${form.title}`, text });
+  const text = `Nova resposta em “${form.title}”${who ? `, de ${who}` : ''}.\n\n${answersText(fields, answers)}\n\nVer no portal: ${env.SITE_URL}/formularios/${form.id}`;
+  await sendMail(env, { subject: `Nova resposta: ${form.title}${who ? ` (${who})` : ''}`, text });
 }
 
 // ---------- Google Forms (formulário público: lê a estrutura da página) ----------
@@ -268,7 +268,45 @@ forms.patch('/responses/:id', async (c) => {
 });
 
 forms.delete('/responses/:id', async (c) => {
-  await c.env.DB.prepare('DELETE FROM form_responses WHERE id = ?').bind(c.req.param('id')).run();
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM form_responses WHERE id = ?').bind(c.req.param('id')),
+    // se veio da central, o pedido volta a ficar pendente para o cliente
+    c.env.DB.prepare('UPDATE form_assignments SET response_id = NULL, answered_at = NULL WHERE response_id = ?').bind(c.req.param('id')),
+  ]);
+  return c.json({ ok: true });
+});
+
+// ---------- Formulários que um cliente precisa preencher (aparecem na central dele) ----------
+forms.get('/clients/:id/forms', async (c) => {
+  const [sent, all] = await Promise.all([
+    c.env.DB.prepare(
+      'SELECT a.id, a.form_id, a.sent_at, a.answered_at, a.response_id, f.title, f.open FROM form_assignments a JOIN forms f ON f.id = a.form_id WHERE a.client_id = ? ORDER BY a.sent_at DESC, a.rowid DESC',
+    )
+      .bind(c.req.param('id'))
+      .all<Row>(),
+    c.env.DB.prepare('SELECT id, title FROM forms WHERE archived = 0 AND open = 1 ORDER BY title').all<Row>(),
+  ]);
+  return c.json({ assignments: sent.results, forms: all.results });
+});
+
+forms.post('/clients/:id/forms', async (c) => {
+  const cid = c.req.param('id');
+  const fid = String((await c.req.json<Row>()).form_id ?? '');
+  const [cl, f, waiting] = await Promise.all([
+    c.env.DB.prepare('SELECT id FROM clients WHERE id = ?').bind(cid).first(),
+    c.env.DB.prepare('SELECT id FROM forms WHERE id = ? AND archived = 0').bind(fid).first(),
+    c.env.DB.prepare('SELECT id FROM form_assignments WHERE client_id = ? AND form_id = ? AND answered_at IS NULL').bind(cid, fid).first(),
+  ]);
+  if (!cl || !f) return c.json({ error: 'Formulário ou cliente não encontrado.' }, 404);
+  if (waiting) return c.json({ error: 'Este formulário já está esperando resposta deste cliente.' }, 409);
+  const id = newId('fa');
+  await c.env.DB.prepare('INSERT INTO form_assignments (id, form_id, client_id, sent_at) VALUES (?, ?, ?, ?)').bind(id, fid, cid, now()).run();
+  return c.json({ id });
+});
+
+// Tira o pedido da central (a resposta, se houver, continua guardada no formulário)
+forms.delete('/assignments/:id', async (c) => {
+  await c.env.DB.prepare('DELETE FROM form_assignments WHERE id = ?').bind(c.req.param('id')).run();
   return c.json({ ok: true });
 });
 
@@ -366,7 +404,11 @@ publicForms.get('/public/forms/:slug', async (c) => {
 
 publicForms.post('/public/forms/:slug', async (c) => {
   const f = await c.env.DB.prepare('SELECT * FROM forms WHERE slug = ? AND archived = 0').bind(c.req.param('slug')).first<Row>();
-  if (!f) return c.json({ error: 'Formulário não encontrado.' }, 404);
+  return f ? answerForm(c, f) : c.json({ error: 'Formulário não encontrado.' }, 404);
+});
+
+/** Confere e grava uma resposta. `to`: o pedido da central que ela atende (só pode ser respondido uma vez). */
+export async function answerForm(c: Context<{ Bindings: Env }>, f: Row, to?: { assignment: string; client_id: string; client: string }) {
   if (!f.open) return c.json({ error: 'Este formulário não está recebendo respostas.' }, 403);
   const b = await c.req.json<Row>().catch(() => ({}) as Row);
   if (b.website) return c.json({ ok: true }); // campo-isca: robôs preenchem, pessoas não veem
@@ -379,12 +421,22 @@ publicForms.post('/public/forms/:slug', async (c) => {
   if (robot) return c.json({ error: robot }, 403);
   const answers = validate(JSON.parse(f.fields), b.answers ?? {});
   if (typeof answers === 'string') return c.json({ error: answers }, 400);
-  await c.env.DB.prepare('INSERT INTO form_responses (id, form_id, answers, ip_hash, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(newId('r'), f.id, JSON.stringify(answers), ip, now())
-    .run();
-  c.executionCtx.waitUntil(notify(c.env, f, answers).catch((e) => console.log('notify', String(e))));
+  const id = newId('r');
+  if (to) {
+    // numa transação só: dois envios ao mesmo tempo não viram duas respostas
+    const [, done] = await c.env.DB.batch([
+      c.env.DB.prepare(
+        'INSERT INTO form_responses (id, form_id, answers, ip_hash, created_at, client_id) SELECT ?, ?, ?, ?, ?, client_id FROM form_assignments WHERE id = ? AND client_id = ? AND answered_at IS NULL',
+      ).bind(id, f.id, JSON.stringify(answers), ip, now(), to.assignment, to.client_id),
+      c.env.DB.prepare('UPDATE form_assignments SET response_id = ?, answered_at = ? WHERE id = ? AND client_id = ? AND answered_at IS NULL').bind(id, now(), to.assignment, to.client_id),
+    ]);
+    if (!done.meta.changes) return c.json({ error: 'Este formulário já foi respondido.' }, 409);
+  } else {
+    await c.env.DB.prepare('INSERT INTO form_responses (id, form_id, answers, ip_hash, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, f.id, JSON.stringify(answers), ip, now()).run();
+  }
+  c.executionCtx.waitUntil(notify(c.env, f, answers, to?.client).catch((e) => console.log('notify', String(e))));
   return c.json({ ok: true, thanks: f.thanks });
-});
+}
 
 // Backup: formulários e respostas em markdown
 export async function formsMarkdown(env: Env) {

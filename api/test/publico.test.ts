@@ -34,7 +34,7 @@ describe('páginas do cliente: só os campos combinados', () => {
   it('/a mostra a aprovação', async () => {
     const r = await json(`/public/a/${TOKEN('d')}`);
     expect(keys(r.body)).toEqual(['brand', 'client', 'closed', 'feed', 'intro', 'items', 'kind', 'responded_at', 'response', 'title']);
-    expect(keys(r.body.items[0])).toEqual(['caption', 'cover', 'format', 'hashtags', 'id', 'images', 'kind', 'notes', 'pillar', 'publish_at', 'status', 'title']);
+    expect(keys(r.body.items[0])).toEqual(['caption', 'cover', 'format', 'hashtags', 'id', 'images', 'kind', 'notes', 'pillar', 'publish_at', 'script', 'status', 'title']);
     expect(clean(r.text)).toEqual([]);
   });
 
