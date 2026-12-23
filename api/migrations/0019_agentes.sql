@@ -51,6 +51,7 @@ CREATE INDEX idx_agent_items_key ON agent_items(agent, key);
 -- E-mails da caixa da Ars que o carteiro já viu. Sem o texto da mensagem.
 CREATE TABLE mail_seen (
   id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL DEFAULT '',  -- execução que recebeu a mensagem por último
   message_id TEXT NOT NULL DEFAULT '',
   from_name TEXT NOT NULL DEFAULT '',
   from_addr TEXT NOT NULL DEFAULT '',

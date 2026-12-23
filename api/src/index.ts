@@ -6,6 +6,7 @@ import { mcpHandler } from './mcp';
 import { agentHandler } from './agent-tools';
 import { runBackup } from './backup';
 import { tick } from './agents';
+import { pruneMail } from './imap';
 import { syncPosts, syncTasks } from './caldav';
 import { metaDaily } from './meta';
 import { pruneActivity } from './activity';
@@ -50,6 +51,10 @@ export interface Env {
   FIRE_ARQUIVISTA?: string;
   FIRE_FINANCEIRO?: string;
   FIRE_CONTEUDISTA?: string;
+  /** caixa de e-mail da Ars, só leitura (ver imap.ts); a senha é segredo */
+  ARS_IMAP_HOST?: string;
+  ARS_IMAP_USER?: string;
+  ARS_IMAP_PASSWORD?: string;
   /** só para testes locais: outra base da Graph API */
   META_GRAPH?: string;
 }
@@ -134,6 +139,7 @@ export default {
     ctx.waitUntil(syncTasks(env, env.SITE_URL).then((r) => console.log('sync', JSON.stringify(r))).catch((e) => console.log('sync', String(e))));
     ctx.waitUntil(syncPosts(env, env.SITE_URL).then((r) => console.log('posts', JSON.stringify(r))).catch((e) => console.log('posts', String(e))));
     ctx.waitUntil(pruneActivity(env));
+    ctx.waitUntil(pruneMail(env));
     ctx.waitUntil(metaDaily(env).then((r) => console.log('meta', JSON.stringify(r))).catch((e) => console.log('meta', String(e))));
   },
 } satisfies ExportedHandler<Env>;

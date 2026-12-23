@@ -5,6 +5,7 @@ import type { AgentId } from './agents';
 import { listEvents } from './caldav';
 import { addDays, dayStart } from './day';
 import { type Item, duesBetween, monthItems, money } from './finance';
+import { readMailbox } from './imap';
 import { type Row, now, today } from './lib/base';
 
 const cut = (v: unknown, n: number) => {
@@ -103,22 +104,24 @@ async function conteudista(env: Env) {
   };
 }
 
-async function carteiro(env: Env) {
-  const [last, cls] = await Promise.all([
-    env.DB.prepare("SELECT finished_at FROM agent_runs WHERE agent = 'carteiro' AND status = 'concluido' ORDER BY finished_at DESC LIMIT 1").first<{ finished_at: number }>(),
+async function carteiro(env: Env, run: string) {
+  const [last, cls, ars] = await Promise.all([
+    // o início, e não o fim: o que chegou enquanto ele trabalhava também conta
+    env.DB.prepare("SELECT started_at FROM agent_runs WHERE agent = 'carteiro' AND status = 'concluido' ORDER BY started_at DESC LIMIT 1").first<{ started_at: number }>(),
     all(env, 'SELECT id, name FROM clients WHERE archived = 0 ORDER BY position LIMIT 60'),
+    readMailbox(env, run),
   ]);
-  // primeira vez, ou parado há muito tempo: no máximo 3 dias
-  const since = Math.max(last?.finished_at ?? 0, now() - 3 * 86400);
-  return { gmail_desde: new Date(since * 1000).toISOString(), clientes: cls.map((c) => ({ id: c.id, nome: c.name })) };
+  // primeira vez, ou parado há muito tempo: no máximo 4 dias (cobre o fim de semana)
+  const since = Math.max(last?.started_at ?? 0, now() - 4 * 86400);
+  return { gmail_desde: new Date(since * 1000).toISOString(), caixa_ars: ars, clientes: cls.map((c) => ({ id: c.id, nome: c.name })) };
 }
 
-const BRIEFS: Record<AgentId, (env: Env) => Promise<Row>> = { carteiro, secretario, arquivista, financeiro, conteudista };
+const BRIEFS: Record<AgentId, (env: Env, run: string) => Promise<Row>> = { carteiro, secretario, arquivista, financeiro, conteudista };
 
-export async function brief(env: Env, agent: AgentId, slot: string) {
+export async function brief(env: Env, agent: AgentId, slot: string, run: string) {
   const hour = Number(new Date((now() - 3 * 3600) * 1000).toISOString().slice(11, 13));
   const [dados, cards] = await Promise.all([
-    BRIEFS[agent](env),
+    BRIEFS[agent](env, run),
     all(env, "SELECT key, title, state FROM agent_items WHERE agent = ? AND kind = 'acao' AND key != '' AND (state IN ('novo', 'adiado') OR (state = 'descartado' AND decided_at > ?)) ORDER BY rowid DESC LIMIT 60", agent, now() - 14 * 86400),
   ]);
   return {

@@ -67,8 +67,9 @@ export async function buildMarkdownFiles(env: Env) {
   return files;
 }
 
-// Fora do backup: chaves de acesso (não servem para restaurar) e o controle do próprio D1
-const SKIP = ['sessions', 'login_attempts', 'unlock_attempts', 'd1_migrations'];
+// Fora do backup: chaves de acesso (não servem para restaurar), o controle do próprio D1 e quem escreveu para a caixa da Ars
+// (sai do banco em 60 dias, mas ficaria para sempre no histórico do Git)
+const SKIP = ['sessions', 'login_attempts', 'unlock_attempts', 'd1_migrations', 'mail_seen'];
 
 async function dataFiles(env: Env) {
   const files: Record<string, string> = {};

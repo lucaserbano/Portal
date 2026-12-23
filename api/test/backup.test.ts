@@ -46,7 +46,7 @@ describe('backup', () => {
     const gh = fakeGithub();
     expect((await run()).ok).toBe(true);
     const all = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all<{ name: string }>()).results.map((r) => r.name);
-    expect(Object.keys(tables(gh.files)).sort()).toEqual(all.filter((n) => !['sessions', 'login_attempts', 'unlock_attempts', 'd1_migrations'].includes(n)).sort());
+    expect(Object.keys(tables(gh.files)).sort()).toEqual(all.filter((n) => !['sessions', 'login_attempts', 'unlock_attempts', 'd1_migrations', 'mail_seen'].includes(n)).sort());
     expect(tables(gh.files).clients[0]).toMatchObject({ id: 'c_1', fee_cents: 123456, share_token: TOKEN('a') });
     expect(JSON.parse(gh.files['dados/arquivos.json'].content)).toEqual([expect.objectContaining({ key: 'clients/c_1/logo', size: 6 })]);
     expect(gh.files['inbox.md'].content).toContain('TAREFA-INTERNA');

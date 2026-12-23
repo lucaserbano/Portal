@@ -44,6 +44,9 @@
     "LOGIN_USER": "pyle",
     // remetente dos e-mails; o domínio precisa estar verificado no Resend
     "MAIL_FROM": "Ars <contato@arsbranding.com.br>",
+    // caixa lida pelo carteiro; só liga quando o segredo ARS_IMAP_PASSWORD também existe
+    "ARS_IMAP_HOST": "imap.hostinger.com",
+    "ARS_IMAP_USER": "contato@arsbranding.com.br",
     // verificação contra robôs: chave pública; só liga quando o segredo TURNSTILE_SECRET também existe
     "TURNSTILE_SITE_KEY": "0x4AAAAAAG9I6kdf9Yyetgkx"
   },

@@ -50,8 +50,9 @@ async function checkAction(env: Env, agent: AgentId, a: Row): Promise<Row | stri
     case 'responder_email': {
       // destinatário e assunto saem da mensagem que o portal leu, nunca do que o agente mandou
       const m = await env.DB.prepare('SELECT from_addr, reply_to, subject FROM mail_seen WHERE id = ?').bind(String(a.mensagem_id ?? '')).first<Row>();
-      if (!m || !text) return 'responder_email precisa de mensagem_id da lista e de texto';
-      return { tipo: a.tipo, mensagem_id: a.mensagem_id, texto: text, para: m.reply_to || m.from_addr, assunto: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}` };
+      const para = m && (m.reply_to || m.from_addr);
+      if (!para || !text) return 'responder_email precisa de texto e de mensagem_id da lista, com remetente válido';
+      return { tipo: a.tipo, mensagem_id: a.mensagem_id, texto: text, para, assunto: /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}` };
     }
     default: {
       let u: URL | null = null;
@@ -113,9 +114,9 @@ const TOOLS: Tool[] = [
     inputSchema: S({ execucao: str('código ex_…') }, ['execucao']),
     readOnly: true,
     run: async (a, env) => {
-      const r = await env.DB.prepare("UPDATE agent_runs SET status = 'rodando', started_at = COALESCE(started_at, ?) WHERE id = ? AND status IN ('pedido', 'rodando') RETURNING agent, slot").bind(now(), String(a.execucao ?? '')).first<Row>();
+      const r = await env.DB.prepare("UPDATE agent_runs SET status = 'rodando', started_at = COALESCE(started_at, ?) WHERE id = ? AND status IN ('pedido', 'rodando') RETURNING id, agent, slot").bind(now(), String(a.execucao ?? '')).first<Row>();
       if (!r || !AGENTS.some((x) => x.id === r.agent)) throw new Error('Execução inexistente ou já encerrada. Pare aqui: o Lucas pode rodar de novo pelo Pyle.');
-      return brief(env, r.agent, r.slot);
+      return brief(env, r.agent, r.slot, r.id);
     },
   },
   {

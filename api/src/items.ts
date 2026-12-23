@@ -50,7 +50,7 @@ async function perform(env: Env, i: Row, edit: Row): Promise<string> {
       const m = await db.prepare('UPDATE mail_seen SET replied_at = ? WHERE id = ? AND replied_at IS NULL RETURNING message_id').bind(t, a.mensagem_id).first<Row>();
       if (!m) throw new Refused('Esta mensagem já foi respondida ou saiu da lista.');
       const ref = /^<[^<>\s]+>$/.test(m.message_id) ? { 'In-Reply-To': m.message_id, References: m.message_id } : undefined;
-      const ok = await sendMail(env, { to: a.para, bcc: env.NOTIFY_EMAIL, subject: a.assunto, text: texto, headers: ref }).catch(() => false);
+      const ok = await sendMail(env, { to: a.para, bcc: env.ARS_IMAP_USER || env.NOTIFY_EMAIL, subject: a.assunto, text: texto, headers: ref }).catch(() => false);
       if (!ok) {
         await db.prepare('UPDATE mail_seen SET replied_at = NULL WHERE id = ?').bind(a.mensagem_id).run();
         throw new Refused('O serviço de e-mail recusou o envio. Tente de novo.', 502);
