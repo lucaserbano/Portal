@@ -10,7 +10,8 @@ export default defineConfig({
       miniflare: {
         compatibilityDate: '2026-11-01',
         compatibilityFlags: ['global_fetch_strictly_public'],
-        d1Databases: ['DB'],
+        // OLD_DB: só para testar a passagem de uma versão do banco para a outra
+        d1Databases: ['DB', 'OLD_DB'],
         r2Buckets: ['FILES'],
         kvNamespaces: ['OAUTH_KV'],
         // os arquivos do app, de mentira: existem só a página inicial e um ícone

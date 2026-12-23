@@ -39,6 +39,7 @@ const OPEN = [
   'GET /public/a/:token', 'POST /public/a/:token', 'GET /public/forms/:slug', 'POST /public/forms/:slug',
   ...['tarefas', 'aprovar', 'posts', 'metricas', 'formularios', 'contrato', 'reuniao'].map((s) => `GET /public/c/:token/${s}`),
   ...['aprovar/:id', 'formularios/:id', 'desbloquear', 'reuniao'].map((s) => `POST /public/c/:token/${s}`),
+  'GET /public/p/:token', 'POST /public/p/:token/aceitar',
   'GET /public/agendar', 'POST /public/agendar', 'GET /public/reserva/:token', 'POST /public/reserva/:token/remarcar', 'POST /public/reserva/:token/cancelar',
 ];
 const registered = [...new Set(app.routes.filter((r) => r.method !== 'ALL').map((r) => `${r.method} ${r.path}`))];
@@ -56,7 +57,7 @@ export async function seedClient() {
   const t = now();
   const db = env.DB;
   // o banco é o mesmo durante o arquivo de teste inteiro: começa do zero
-  await db.batch(['bookings', 'form_assignments', 'approval_sends', 'approvals', 'form_responses', 'forms', 'themes', 'tasks', 'clients', 'login_attempts', 'sessions', 'activity'].map((x) => db.prepare(`DELETE FROM ${x}`)));
+  await db.batch(['receivables', 'contracts', 'proposals', 'projects', 'settings', 'bookings', 'form_assignments', 'approval_sends', 'approvals', 'form_responses', 'forms', 'themes', 'tasks', 'clients', 'login_attempts', 'sessions', 'activity'].map((x) => db.prepare(`DELETE FROM ${x}`)));
   await db.batch([
     db.prepare("INSERT INTO clients (id, name, handle, notes, fee_cents, due_day, share_token, report_token, created_at, updated_at) VALUES ('c_1', 'Cliente Teste', 'teste', 'ANOTACAO-INTERNA', 123456, 10, ?, ?, ?, ?)").bind(TOKEN('a'), TOKEN('b'), t, t),
     db.prepare("INSERT INTO tasks (id, title, description_md, client_id, client_visible, share_token, share_desc, created_at, updated_at) VALUES ('t_vis', 'Tarefa visível', 'DESCRICAO-OCULTA', 'c_1', 1, ?, 0, ?, ?)").bind(TOKEN('c'), t, t),

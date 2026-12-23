@@ -78,7 +78,7 @@ widgetPublic.get('/widget', async (c) => {
       .all<Row>()
   ).results;
   // vencimentos: do começo do mês passado (atrasados) até o fim do horizonte
-  const dues = (await duesBetween(c.env, t0 - 40 * 86400, t0 + DAYS * 86400)).filter((d) => !d.paid);
+  const dues = (await duesBetween(c.env, t0 - 40 * 86400, t0 + DAYS * 86400)).filter((d) => !d.paid && !(d.expected && d.at < t0));
   const agenda = [
     ...posts.map((p) => ({ kind: 'step', step: 'publicar', title: p.title, at: p.publish_at, all_day: false, late: false, where: p.client })),
     ...dues.map((d) => ({ kind: 'step', step: d.late ? 'vencido' : 'vencimento', title: `${d.client} ${money(d.amount_cents)}`, at: d.at, all_day: true, late: d.late, where: '' })),
