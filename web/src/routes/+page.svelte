@@ -65,7 +65,7 @@
 		{#if isOpen}
 			<button class="btn big" disabled={saving} onclick={() => go('/day/end')}>finalizar o dia</button>
 		{:else}
-			<button class="btn primary big" disabled={saving} onclick={() => go('/day/start')}>{saving ? 'chamando os agentes…' : d.ended_at ? 'reabrir o dia' : 'iniciar o dia'}</button>
+			<button class="btn big" class:primary={!d.ended_at} disabled={saving} onclick={() => go('/day/start')}>{saving ? 'chamando os agentes…' : d.ended_at ? 'reabrir o dia' : 'iniciar o dia'}</button>
 		{/if}
 	</section>
 	{#if err}<p class="err" role="alert">{err}</p>{/if}
@@ -145,7 +145,7 @@
 	}
 	dl {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(max-content, 1.4fr); /* o dinheiro é o mais largo */
 		gap: var(--gutter);
 		margin: 0;
 	}
@@ -194,7 +194,10 @@
 			grid-template-columns: minmax(0, 1fr);
 		}
 		dl {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+		dl div:last-child {
+			grid-column: 1 / -1;
 		}
 		.big {
 			width: 100%;
