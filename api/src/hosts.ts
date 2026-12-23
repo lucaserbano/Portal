@@ -1,15 +1,17 @@
-// O mesmo Worker atende três endereços, com regras diferentes:
+// O mesmo Worker atende quatro endereços, com regras diferentes:
 //   app      pyle.…       o portal: API em /api, conector em /mcp
 //   cliente  cliente.…    só as páginas públicas; login, conector e API privada não existem ali
+//   agentes  agentes.…    só o conector dos agentes (/mcp e o login dele)
 //   antigo   *.workers.dev  o endereço de antes (API na raiz, chave no cabeçalho). Só durante a
 //                         transição do GitHub Pages: sai junto com workers_dev no wrangler.jsonc
 import type { Env } from './index';
 
-export type HostKind = 'app' | 'cliente' | 'antigo';
+export type HostKind = 'app' | 'cliente' | 'agentes' | 'antigo';
 
 export function hostKind(env: Env, url: string | URL): HostKind {
   const host = new URL(url).host;
   if (env.CLIENT_URL && host === new URL(env.CLIENT_URL).host) return 'cliente';
+  if (env.AGENTS_URL && host === new URL(env.AGENTS_URL).host) return 'agentes';
   if (host.endsWith('.workers.dev')) return 'antigo';
   return 'app';
 }

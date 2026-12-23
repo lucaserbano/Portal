@@ -29,6 +29,7 @@ export default defineConfig({
           FILES_QUOTA_BYTES: '5368709120',
           SITE_URL: 'https://pyle.teste',
           CLIENT_URL: 'https://cliente.teste',
+          AGENTS_URL: 'https://agentes.teste',
           LOGIN_USER: 'pyle',
           FILE_KEY: 'chave-de-teste',
           // senha "teste-local" (100.000 iterações, como em produção)

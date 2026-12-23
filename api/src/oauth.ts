@@ -1,5 +1,6 @@
 // Login do conector do Claude (OAuth 2.1): o app do Claude abre /authorize, a pessoa digita a senha do portal e aprova.
 import type { Env } from './index';
+import { hostKind } from './hosts';
 import { FAIL_WINDOW_S, MAX_FAILS, verifyPassword } from './auth';
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -18,7 +19,7 @@ const HTML = { 'Content-Type': 'text/html; charset=utf-8' };
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
 const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function page(o: { client: string; host: string; local: boolean; handle: string; error?: string }) {
+function page(o: { agents: boolean; client: string; host: string; local: boolean; handle: string; error?: string }) {
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autorizar πύλη</title>
@@ -39,7 +40,7 @@ function page(o: { client: string; host: string; local: boolean; handle: string;
   .warn{border-left:3px solid #ff0006;padding-left:10px}
 </style></head><body><main>
   <h1>πύλη</h1>
-  <p><b>${esc(o.client)}</b> quer acessar o seu portal: ler e criar tarefas, temas, roteiros e eventos.</p>
+  <p><b>${esc(o.client)}</b> quer ${o.agents ? 'ligar os agentes do dia: eles recebem um resumo do portal e entregam cartões. Não alteram nada.' : 'acessar o seu portal: ler e criar tarefas, temas, roteiros e eventos.'}</p>
   <p class="meta">O acesso vai para: ${esc(o.host)}</p>
   ${o.local ? '<p class="warn">Isto manda o acesso para um programa no seu computador. Continue só se você acabou de pedir isso.</p>' : ''}
   ${o.error ? `<p class="err">${esc(o.error)}</p>` : ''}
@@ -59,6 +60,7 @@ function page(o: { client: string; host: string; local: boolean; handle: string;
 
 export async function authorize(request: Request, env: Env): Promise<Response> {
   const oauth = env.OAUTH_PROVIDER;
+  const agents = hostKind(env, request.url) === 'agentes';
   if (request.method === 'GET') {
     let req;
     try {
@@ -71,7 +73,7 @@ export async function authorize(request: Request, env: Env): Promise<Response> {
     const consent = await oauth.beginConsent(req);
     consent.headers.set('Content-Type', HTML['Content-Type']);
     consent.headers.set('Content-Security-Policy', CSP);
-    return new Response(page({ client: d.clientName, host: d.redirectHost, local: d.redirectIsLoopback, handle: consent.handle }), { headers: consent.headers });
+    return new Response(page({ agents, client: d.clientName, host: d.redirectHost, local: d.redirectIsLoopback, handle: consent.handle }), { headers: consent.headers });
   }
 
   if (request.method !== 'POST') return new Response(null, { status: 405 });
@@ -92,7 +94,7 @@ export async function authorize(request: Request, env: Env): Promise<Response> {
     if (!blocked) await env.DB.prepare('INSERT INTO login_attempts (ip, at) VALUES (?, ?)').bind(ip, now()).run();
     // o formulário volta com o erro (o handle continua valendo até permitir ou recusar)
     const msg = blocked ? 'Muitas tentativas. Tente de novo em 15 minutos.' : 'Login ou senha incorretos.';
-    return new Response(page({ client: String(form.get('client') ?? 'O app'), host: String(form.get('host') ?? ''), local: false, handle, error: msg }), {
+    return new Response(page({ agents, client: String(form.get('client') ?? 'O app'), host: String(form.get('host') ?? ''), local: false, handle, error: msg }), {
       status: 401,
       headers: { ...HTML, 'Content-Security-Policy': CSP },
     });

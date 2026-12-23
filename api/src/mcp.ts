@@ -53,15 +53,15 @@ const fmt = (t: number | null) =>
 const PRIO: Record<string, string | null> = { bom: 'bom', preocupante: 'preocupante', critico: 'critico', 'crítico': 'critico', '': null };
 
 // ---------- Ferramentas ----------
-type Tool = {
+export type Tool = {
   name: string;
   description: string;
   inputSchema: Row;
   readOnly?: boolean;
   run: (a: Row, env: Env, ctx: ExecutionContext) => Promise<unknown>;
 };
-const S = (props: Row, required: string[] = []) => ({ type: 'object', properties: props, required, additionalProperties: false });
-const str = (description: string) => ({ type: 'string', description });
+export const S = (props: Row, required: string[] = []) => ({ type: 'object', properties: props, required, additionalProperties: false });
+export const str = (description: string) => ({ type: 'string', description });
 
 const TOOLS: Tool[] = [
   {
@@ -340,7 +340,10 @@ const INSTRUCTIONS =
 
 type Msg = { jsonrpc: '2.0'; id?: string | number | null; method?: string; params?: Row };
 
-async function handle(msg: Msg, env: Env, ctx: ExecutionContext, mutated: { v: boolean }) {
+/** Um conector: suas ferramentas, como se apresenta e o que fazer depois de uma alteração */
+type Server = { tools: Tool[]; info: { name: string; title: string; version: string }; instructions: string; after?: (env: Env) => Promise<unknown> };
+
+async function handle(srv: Server, msg: Msg, env: Env, ctx: ExecutionContext, mutated: { v: boolean }) {
   const ok = (result: unknown) => ({ jsonrpc: '2.0', id: msg.id, result });
   const err = (code: number, message: string) => ({ jsonrpc: '2.0', id: msg.id ?? null, error: { code, message } });
   switch (msg.method) {
@@ -349,15 +352,15 @@ async function handle(msg: Msg, env: Env, ctx: ExecutionContext, mutated: { v: b
       return ok({
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[2],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'pyle', title: 'πύλη', version: '1.0.0' },
-        instructions: INSTRUCTIONS,
+        serverInfo: srv.info,
+        instructions: srv.instructions,
       });
     }
     case 'ping':
       return ok({});
     case 'tools/list':
       return ok({
-        tools: TOOLS.map((t) => ({
+        tools: srv.tools.map((t) => ({
           name: t.name,
           description: t.description,
           inputSchema: t.inputSchema,
@@ -365,7 +368,7 @@ async function handle(msg: Msg, env: Env, ctx: ExecutionContext, mutated: { v: b
         })),
       });
     case 'tools/call': {
-      const tool = TOOLS.find((t) => t.name === msg.params?.name);
+      const tool = srv.tools.find((t) => t.name === msg.params?.name);
       if (!tool) return err(-32602, `Ferramenta desconhecida: ${msg.params?.name}`);
       try {
         const out = await tool.run(msg.params?.arguments ?? {}, env, ctx);
@@ -381,8 +384,8 @@ async function handle(msg: Msg, env: Env, ctx: ExecutionContext, mutated: { v: b
   }
 }
 
-/** Handler do endpoint /mcp (já autenticado pelo OAuth) */
-export const mcpHandler = {
+/** Handler de um endpoint /mcp (já autenticado pelo OAuth) */
+export const mcpServer = (srv: Server) => ({
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === 'GET') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
     if (request.method === 'DELETE') return new Response(null, { status: 204 });
@@ -395,9 +398,17 @@ export const mcpHandler = {
     }
     const mutated = { v: false };
     const list = Array.isArray(body) ? body : [body];
-    const out = (await Promise.all(list.map((m) => handle(m, env, ctx, mutated)))).filter(Boolean);
-    if (mutated.v) ctx.waitUntil(syncTasks(env, env.SITE_URL).catch((e) => console.log('sync', String(e))));
+    const out = (await Promise.all(list.map((m) => handle(srv, m, env, ctx, mutated)))).filter(Boolean);
+    if (mutated.v && srv.after) ctx.waitUntil(srv.after(env).catch((e) => console.log('sync', String(e))));
     if (!out.length) return new Response(null, { status: 202 });
     return Response.json(Array.isArray(body) ? out : out[0]);
   },
-};
+});
+
+/** O conector do dono: tudo que o app do Claude pode ler e criar */
+export const mcpHandler = mcpServer({
+  tools: TOOLS,
+  info: { name: 'pyle', title: 'πύλη', version: '1.0.0' },
+  instructions: INSTRUCTIONS,
+  after: (env) => syncTasks(env, env.SITE_URL),
+});

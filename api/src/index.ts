@@ -3,6 +3,7 @@ import { OAuthProvider, type OAuthHelpers } from '@cloudflare/workers-oauth-prov
 import { app } from './app';
 import { authorize, redirectAllowed } from './oauth';
 import { mcpHandler } from './mcp';
+import { agentHandler } from './agent-tools';
 import { runBackup } from './backup';
 import { tick } from './agents';
 import { syncPosts, syncTasks } from './caldav';
@@ -25,6 +26,8 @@ export interface Env {
   SITE_URL: string;
   /** endereço das páginas dos clientes */
   CLIENT_URL: string;
+  /** endereço do conector dos agentes */
+  AGENTS_URL?: string;
   /** só no desenvolvimento: endereço do Vite */
   DEV_ORIGIN?: string;
   LOGIN_USER: string;
@@ -55,15 +58,15 @@ export interface Env {
 // O OAuthProvider fica na frente de tudo: /mcp exige token OAuth; /authorize é a página de senha;
 // o resto (a API do portal) segue para o app Hono como antes.
 const providers = new Map<string, OAuthProvider<Env>>();
-function provider(origin: string) {
+function provider(origin: string, agents = false) {
   let p = providers.get(origin);
   if (!p) {
     p = new OAuthProvider<Env>({
       apiRoute: '/mcp',
-      apiHandler: mcpHandler,
+      apiHandler: agents ? agentHandler : mcpHandler,
       defaultHandler: {
         fetch: (request: Request, env: Env, ctx: ExecutionContext) =>
-          new URL(request.url).pathname === '/authorize' ? authorize(request, env) : app.fetch(request, env, ctx),
+          new URL(request.url).pathname === '/authorize' ? authorize(request, env) : agents ? notFound() : app.fetch(request, env, ctx),
       },
       authorizeEndpoint: '/authorize',
       tokenEndpoint: '/oauth/token',
@@ -96,12 +99,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     return new Response(null, { status: 301, headers: { Location: url.href } });
   }
   const kind = hostKind(env, url);
+  // cópia do env: a biblioteca guarda nele os auxiliares do primeiro endereço usado e os repetiria nos outros
+  if (kind === 'agentes') return OAUTH.test(url.pathname) ? provider(url.origin, true).fetch(request, { ...env }, ctx) : notFound();
   if (url.pathname.startsWith('/api/')) {
     url.pathname = url.pathname.slice(4);
     if (kind === 'cliente' && !clientMay(url.pathname)) return notFound();
     return app.fetch(new Request(url, request), env, ctx);
   }
-  if (kind === 'antigo' || (kind === 'app' && OAUTH.test(url.pathname))) return provider(url.origin).fetch(request, env, ctx);
+  if (kind === 'antigo' || (kind === 'app' && OAUTH.test(url.pathname))) return provider(url.origin).fetch(request, { ...env }, ctx);
   if (OAUTH.test(url.pathname) || !['GET', 'HEAD'].includes(request.method)) return notFound();
   return page(request, env, url);
 }

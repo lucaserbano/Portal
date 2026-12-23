@@ -16,7 +16,8 @@
   },
   "routes": [
     { "pattern": "pyle.arsbranding.com.br", "custom_domain": true },
-    { "pattern": "cliente.arsbranding.com.br", "custom_domain": true }
+    { "pattern": "cliente.arsbranding.com.br", "custom_domain": true },
+    { "pattern": "agentes.arsbranding.com.br", "custom_domain": true }
   ],
   // endereço antigo (*.workers.dev), só durante a transição do GitHub Pages; depois: false
   "workers_dev": true,
@@ -39,6 +40,7 @@
     "FILES_QUOTA_BYTES": "5368709120",
     "SITE_URL": "https://pyle.arsbranding.com.br",
     "CLIENT_URL": "https://cliente.arsbranding.com.br",
+    "AGENTS_URL": "https://agentes.arsbranding.com.br",
     "LOGIN_USER": "pyle",
     // remetente dos e-mails; o domínio precisa estar verificado no Resend
     "MAIL_FROM": "Ars <contato@arsbranding.com.br>",
