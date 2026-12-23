@@ -30,17 +30,17 @@ const paused = async (env: Env) => {
 const WHY: Record<number, string> = {
   400: 'A tarefa agendada está pausada no Claude ou recusou o pedido.',
   401: 'A chave deste agente não vale mais. Gere outra no Claude e grave de novo.',
-  403: 'A chave deste agente não tem permissão. Gere outra no Claude e grave de novo.',
+  403: 'A conta do Claude não tem acesso às tarefas agendadas por aqui. Confira o plano e o Claude Code na web.',
   404: 'A tarefa agendada não foi encontrada no Claude.',
-  429: 'O limite de uso do Claude acabou por agora. Tente mais tarde.',
+  429: 'O Claude chegou ao limite de disparos por hora. Tente mais tarde.',
 };
 
-/** Chama a tarefa no Claude. Devolve o endereço da sessão ou o motivo da falha (nunca o texto da resposta: pode ter a chave). */
+/** Chama a tarefa no Claude (API experimental, sem SDK: platform.claude.com/docs/en/api/claude-code/routines-fire). Devolve o endereço da sessão ou o motivo da falha (nunca o texto da resposta: pode ter a chave). */
 async function fire(s: { id: string; token: string }, run: string): Promise<{ url?: string; error?: string }> {
   try {
     const r = await fetch(`https://api.anthropic.com/v1/claude_code/routines/${s.id}/fire`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${s.token}`, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'experimental-cc-routine-2026-04-01', 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${s.token}`, 'anthropic-version': '2026-10-21', 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: `execucao: ${run}` }),
       signal: AbortSignal.timeout(15_000),
     });

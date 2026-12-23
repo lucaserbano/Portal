@@ -8,7 +8,7 @@ import { call, now, seedClient, session } from './helpers';
 const e = env as any;
 const KEYS = ['CARTEIRO', 'SECRETARIO', 'ARQUIVISTA', 'FINANCEIRO', 'CONTEUDISTA'];
 let h: Record<string, string>;
-let sent: { url: string; auth: string; body: any }[];
+let sent: { url: string; auth: string; version: string | null; beta: string | null; body: any }[];
 let answer: () => Response | Promise<Response>;
 
 beforeEach(async () => {
@@ -18,7 +18,8 @@ beforeEach(async () => {
   sent = [];
   answer = () => Response.json({ type: 'routine_fire', claude_code_session_id: 's', claude_code_session_url: 'https://claude.ai/code/s' });
   vi.stubGlobal('fetch', async (u: string, i: RequestInit) => {
-    sent.push({ url: String(u), auth: new Headers(i.headers).get('Authorization') ?? '', body: JSON.parse(String(i.body)) });
+    const hd = new Headers(i.headers);
+    sent.push({ url: String(u), auth: hd.get('Authorization') ?? '', version: hd.get('anthropic-version'), beta: hd.get('anthropic-beta'), body: JSON.parse(String(i.body)) });
     return answer();
   });
 });
@@ -83,7 +84,7 @@ describe('disparo', () => {
     await tick(env, '0 10 * * MON-FRI');
     expect(sent.map((s) => s.url.split('/').at(-2)).sort()).toEqual(['trig_arquivista', 'trig_carteiro', 'trig_financeiro', 'trig_secretario']);
     expect(sent[0].url).toMatch(/^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_[a-z]+\/fire$/);
-    expect(sent[0].auth).toBe('Bearer sk-ant-oat01-SEGREDO');
+    expect(sent[0]).toMatchObject({ auth: 'Bearer sk-ant-oat01-SEGREDO', version: '2026-10-21', beta: null });
     const list = await runs();
     expect(list).toHaveLength(4);
     // cada disparo leva o código da própria execução
@@ -122,7 +123,7 @@ describe('disparo', () => {
     expect(sent).toHaveLength(4);
   });
 
-  it.each([[401, /chave/], [403, /chave/], [404, /não foi encontrada/], [429, /limite/i], [400, /pausada/], [500, /Claude/]])('recusa %i vira aviso claro, sem mostrar a chave', async (status, text) => {
+  it.each([[401, /chave/], [403, /conta/], [404, /não foi encontrada/], [429, /por hora/], [400, /pausada/], [500, /Claude/], [503, /Claude/]])('recusa %i vira aviso claro, sem mostrar a chave', async (status, text) => {
     answer = () => Response.json({ error: { message: 'sk-ant-oat01-SEGREDO' } }, { status });
     await post('/day/start');
     const d = await getDay();
