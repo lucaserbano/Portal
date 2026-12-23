@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/app';
 import { DEFAULT_RULES, freeSlots } from '../src/slots';
-import { CLIENT, call, keys, seedClient, session } from './helpers';
+import { CLIENT, TOKEN, call, keys, seedClient, session } from './helpers';
 
 /** hora de Brasília → segundos */
 const at = (s: string) => Date.parse(`${s}:00-03:00`) / 1000;
@@ -177,6 +177,14 @@ describe('marcar reunião', () => {
     expect((await hit('POST', '/public/agendar', { ...ana, start: slots[1] }, '10.0.0.8')).status).toBe(200);
     expect((await hit('POST', '/public/agendar', { ...ana, start: slots[2] }, '10.0.0.9')).status).toBe(429);
     for (const [k, s] of [[1, 200], [2, 200], [3, 429]]) expect((await hit('POST', '/public/agendar', { ...ana, email: `p${k}@exemplo.com`, start: slots[2 + k] })).status).toBe(s);
+  });
+
+  it('a página aberta aceita no máximo 20 reuniões novas por dia; a central do cliente continua', async () => {
+    world();
+    await env.DB.batch(Array.from({ length: 20 }, (_, i) => env.DB.prepare("INSERT INTO bookings (id, name, email, start_at, end_at, status, token, origin, ip_hash, created_at, updated_at) VALUES (?, 'x', ?, 1, 2, 'cancelada', ?, 'site', ?, ?, 1)").bind(`re_${i}`, `x${i}@x.com`, `t${i}`, `ip${i}`, FRI - 60)));
+    expect((await hit('POST', '/public/agendar', { ...ana, start: mon10 })).status).toBe(429);
+    expect((await hit('POST', `/public/c/${TOKEN('a')}/reuniao`, { ...ana, start: mon10 })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT client_id, origin FROM bookings WHERE status = 'marcada'").first()).toEqual({ client_id: 'c_1', origin: 'central' });
   });
 
   it('se o iCloud recusar o evento, o horário volta a ficar livre e ninguém recebe e-mail', async () => {

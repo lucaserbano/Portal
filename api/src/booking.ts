@@ -16,6 +16,7 @@ const CACHE = 'agendamento_ocupado';
 const CACHE_S = 120;
 const DAY = 86400;
 const IP_MAX = 3; // reuniões por aparelho num dia
+const SITE_MAX = 20; // reuniões novas num dia pela página aberta (contra robô trocando de IP)
 const EMAIL_MAX = 2; // reuniões futuras por e-mail
 const MOVE_MAX = 5; // vezes que dá para remarcar
 const DOWN = 'Não consegui consultar a agenda agora. Tente de novo em alguns minutos.';
@@ -135,7 +136,8 @@ export async function reserve(c: C, where: { origin: 'central' | 'site'; client?
   if (email.length > 200 || !/^[^\s@<>",;:]+@[^\s@<>",;:]+\.[^\s@<>",;:]+$/.test(email)) return c.json({ error: 'Confira o e-mail: a confirmação vai para ele.' }, 400);
   const t = now();
   const ip = await sha256((c.req.header('CF-Connecting-IP') ?? 'local') + KEY);
-  const n = (await c.env.DB.prepare("SELECT COALESCE(SUM(ip_hash = ?1 AND created_at > ?2), 0) AS ip, COALESCE(SUM(email = ?3 AND status = 'marcada' AND start_at > ?4), 0) AS email FROM bookings").bind(ip, t - DAY, email, t).first<{ ip: number; email: number }>())!;
+  const n = (await c.env.DB.prepare("SELECT COALESCE(SUM(ip_hash = ?1 AND created_at > ?2), 0) AS ip, COALESCE(SUM(email = ?3 AND status = 'marcada' AND start_at > ?4), 0) AS email, COALESCE(SUM(origin = 'site' AND created_at > ?2), 0) AS site FROM bookings").bind(ip, t - DAY, email, t).first<{ ip: number; email: number; site: number }>())!;
+  if (where.origin === 'site' && n.site >= SITE_MAX) return c.json({ error: 'O limite de marcações de hoje foi atingido. Tente de novo amanhã.' }, 429);
   if (n.ip >= IP_MAX) return c.json({ error: 'Muitas reuniões marcadas deste aparelho hoje. Tente de novo amanhã.' }, 429);
   if (n.email >= EMAIL_MAX) return c.json({ error: 'Já há reuniões marcadas com este e-mail. Use o link da confirmação para remarcar.' }, 429);
   const robot = await humanCheck(c.env, b.turnstile, c.req.header('CF-Connecting-IP'));
