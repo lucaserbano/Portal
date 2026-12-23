@@ -4,6 +4,7 @@ import { app } from './app';
 import { authorize, redirectAllowed } from './oauth';
 import { mcpHandler } from './mcp';
 import { runBackup } from './backup';
+import { tick } from './agents';
 import { syncPosts, syncTasks } from './caldav';
 import { metaDaily } from './meta';
 import { pruneActivity } from './activity';
@@ -40,6 +41,12 @@ export interface Env {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET?: string;
   META_TOKEN?: string;
+  /** tarefas agendadas do Claude: "trig_… sk-ant-oat01-…" (ver agents.ts) */
+  FIRE_CARTEIRO?: string;
+  FIRE_SECRETARIO?: string;
+  FIRE_ARQUIVISTA?: string;
+  FIRE_FINANCEIRO?: string;
+  FIRE_CONTEUDISTA?: string;
   /** só para testes locais: outra base da Graph API */
   META_GRAPH?: string;
 }
@@ -115,7 +122,9 @@ async function page(request: Request, env: Env, url: URL) {
 
 export default {
   fetch: async (request: Request, env: Env, ctx: ExecutionContext) => secured(await route(request, env, ctx)),
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    // 7h, 13h e 19h são dos agentes; o resto é da madrugada
+    if (event.cron !== '0 6 * * *') return void ctx.waitUntil(tick(env, event.cron));
     ctx.waitUntil(runBackup(env).then((r) => console.log('backup', JSON.stringify(r))));
     ctx.waitUntil(syncTasks(env, env.SITE_URL).then((r) => console.log('sync', JSON.stringify(r))).catch((e) => console.log('sync', String(e))));
     ctx.waitUntil(syncPosts(env, env.SITE_URL).then((r) => console.log('posts', JSON.stringify(r))).catch((e) => console.log('posts', String(e))));
