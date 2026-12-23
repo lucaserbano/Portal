@@ -46,7 +46,7 @@ describe('backup', () => {
     const gh = fakeGithub();
     expect((await run()).ok).toBe(true);
     const all = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all<{ name: string }>()).results.map((r) => r.name);
-    expect(Object.keys(tables(gh.files)).sort()).toEqual(all.filter((n) => !['sessions', 'login_attempts', 'd1_migrations'].includes(n)).sort());
+    expect(Object.keys(tables(gh.files)).sort()).toEqual(all.filter((n) => !['sessions', 'login_attempts', 'unlock_attempts', 'd1_migrations'].includes(n)).sort());
     expect(tables(gh.files).clients[0]).toMatchObject({ id: 'c_1', fee_cents: 123456, share_token: TOKEN('a') });
     expect(JSON.parse(gh.files['dados/arquivos.json'].content)).toEqual([expect.objectContaining({ key: 'clients/c_1/logo', size: 6 })]);
     expect(gh.files['inbox.md'].content).toContain('TAREFA-INTERNA');
@@ -58,6 +58,16 @@ describe('backup', () => {
     expect(gh.calls.length).toBeLessThanOrEqual(8);
     const second = await run();
     expect(second.written).toBeLessThanOrEqual(1); // só o LEIA-ME, que tem a data
+  });
+
+  it('lê todas as tabelas numa ida só ao banco: tabela nova não gasta o limite de consultas', async () => {
+    fakeGithub();
+    let trips = 0;
+    const stmt = (st: D1PreparedStatement): D1PreparedStatement =>
+      new Proxy(st, { get: (t, k) => (['all', 'first', 'run', 'raw'].includes(String(k)) ? (...a: never[]) => (trips++, (t as any)[k](...a)) : k === 'bind' ? (...a: never[]) => stmt((t as any).bind(...a)) : (t as any)[k]) });
+    const DB = { prepare: (q: string) => stmt(env.DB.prepare(q)), batch: (b: D1PreparedStatement[]) => (trips++, env.DB.batch(b)) } as unknown as D1Database;
+    expect((await runBackup({ ...env, DB, GITHUB_TOKEN: 'x' })).ok).toBe(true);
+    expect(trips).toBeLessThanOrEqual(20);
   });
 
   it('nunca grava num repositório público', async () => {

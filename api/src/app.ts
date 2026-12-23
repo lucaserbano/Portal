@@ -82,10 +82,12 @@ app.get('/files/:key{.+}', async (c) => {
   const h = new Headers();
   obj.writeHttpMetadata(h);
   // contrato: o link dura minutos e nada fica guardado no aparelho
-  h.set('Cache-Control', key.startsWith('contracts/') ? 'private, no-store' : 'private, max-age=86400');
+  const contract = key.startsWith('contracts/');
+  h.set('Cache-Control', contract ? 'private, no-store' : 'private, max-age=86400');
   h.set('X-Content-Type-Options', 'nosniff');
   // Arquivo enviado nunca roda como página (evita HTML/JS malicioso)
-  h.set('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
+  // (contrato é sempre PDF conferido no envio; sem "sandbox" para o Safari conseguir desenhar)
+  h.set('Content-Security-Policy', `${contract ? '' : 'sandbox; '}default-src 'none'; img-src 'self'; style-src 'unsafe-inline'`);
   return new Response(obj.body, { headers: h });
 });
 

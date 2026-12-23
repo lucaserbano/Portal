@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import { widgetScript } from '#lib/scriptable.ts';
+	import BookingSettings from '#lib/components/BookingSettings.svelte';
 	import Devices from '#lib/components/Devices.svelte';
 	import TestMail from '#lib/components/TestMail.svelte';
 
@@ -39,6 +40,11 @@
 </section>
 
 <div class="cols">
+	<section class="block">
+		<h2 class="title-lg">Reuniões</h2>
+		<BookingSettings />
+	</section>
+
 	<section class="block">
 		<h2 class="title-lg">Widget do iPhone</h2>
 		<p class="label">Mostra na tela inicial: tarefas atrasadas, as de hoje, as dos próximos 3 dias e os eventos de hoje. Tocar abre o portal.</p>

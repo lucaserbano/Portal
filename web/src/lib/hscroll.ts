@@ -9,3 +9,13 @@ export function hscroll(el: HTMLElement) {
 	el.addEventListener('wheel', onWheel, { passive: false });
 	return { destroy: () => el.removeEventListener('wheel', onWheel) };
 }
+
+/** Barra de abas que rola: a aba escolhida fica sempre à vista */
+export function keepInView(el: HTMLElement, on: boolean) {
+	const show = (v: boolean) => {
+		const box = el.parentElement;
+		if (v && box) box.scrollTo({ left: el.offsetLeft - box.offsetLeft - (box.clientWidth - el.clientWidth) / 2 });
+	};
+	show(on);
+	return { update: show };
+}

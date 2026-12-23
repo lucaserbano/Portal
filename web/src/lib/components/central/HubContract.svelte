@@ -42,7 +42,7 @@
 	{#each list as c, i (i)}
 		<section>
 			<h2 class="title-lg">{c.title}</h2>
-			<p>{STATUS[c.status]}{c.status !== 'enviado' && c.signed_on ? `, assinado em ${dayText(c.signed_on, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}</p>
+			<p>{c.status === 'assinado' && c.signed_on ? `assinado em ${dayText(c.signed_on, { day: 'numeric', month: 'long', year: 'numeric' })}` : STATUS[c.status]}</p>
 			<a class="btn go" href={c.url} target="_blank" rel="noopener">abrir o contrato (PDF)</a>
 		</section>
 	{/each}

@@ -15,7 +15,7 @@
 	import Timeline, { type Project } from '#lib/components/central/Timeline.svelte';
 	import IgPreview, { type IgProfile, type PreviewPost } from '#lib/components/IgPreview.svelte';
 	import { applyBrand, brandPalette, type Brand } from '#lib/brand.ts';
-	import { hscroll } from '#lib/hscroll.ts';
+	import { hscroll, keepInView } from '#lib/hscroll.ts';
 	import { monthName, type Report } from '#lib/metrics.ts';
 	import { hour, longDay, pub } from '#lib/pub.ts';
 
@@ -53,7 +53,7 @@
 		return t && tabs.includes(t) ? t : home ? 'inicio' : (tabs[0] ?? 'inicio');
 	});
 	const count = (t: string) => (!hub ? 0 : t === 'aprovar' ? hub.pending.temas + hub.pending.posts : t === 'formularios' ? hub.pending.formularios : 0);
-	const go = (t: string) => goto(t === 'inicio' ? page.url.pathname : `?aba=${t}`, { reset: false });
+	const go = (t: string) => ((thanks = ''), goto(t === 'inicio' ? page.url.pathname : `?aba=${t}`, { reset: false }));
 	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 	const palette = $derived(hub?.brand ? brandPalette([hub.brand.accent, hub.brand.section, hub.brand.question, hub.brand.text, hub.brand.bg]) : null);
 
@@ -63,6 +63,13 @@
 	let report = $state<Report | null>(null);
 	let month = $state('');
 	let tabError = $state('');
+	let thanks = $state('');
+	/** Resposta de aprovação recebida: agradece no alto e atualiza as pendências */
+	function sent() {
+		thanks = 'Resposta enviada. Obrigado! Se mudar de ideia, abra o pedido em “já respondidas” e envie de novo.';
+		load();
+		scrollTo({ top: 0, behavior: 'smooth' });
+	}
 	async function open(t: string) {
 		tabError = '';
 		try {
@@ -93,9 +100,9 @@
 
 		{#if tabs.length + (home ? 1 : 0) > 1}
 			<nav aria-label="seções" use:hscroll>
-				{#if home}<button class:on={tab === 'inicio'} aria-current={tab === 'inicio' ? 'page' : undefined} onclick={() => go('inicio')}>início</button>{/if}
+				{#if home}<button use:keepInView={tab === 'inicio'} class:on={tab === 'inicio'} aria-current={tab === 'inicio' ? 'page' : undefined} onclick={() => go('inicio')}>início</button>{/if}
 				{#each tabs as t (t)}
-					<button class:on={tab === t} aria-current={tab === t ? 'page' : undefined} onclick={() => go(t)}>{NAMES[t]}{#if count(t)}<span class="n">{count(t)}</span>{/if}</button>
+					<button use:keepInView={tab === t} class:on={tab === t} aria-current={tab === t ? 'page' : undefined} onclick={() => go(t)}>{NAMES[t]}{#if count(t)}<span class="n">{count(t)}</span>{/if}</button>
 				{/each}
 			</nav>
 		{/if}
@@ -131,6 +138,7 @@
 					{#each closedTasks as t, k (k)}<PublicTask task={t} />{/each}
 				{/if}
 			{:else if tab === 'aprovar' && approvals}
+				{#if thanks}<p class="thanks" role="status">{thanks}</p>{/if}
 				{#if approvals.feed}
 					<section class="feed">
 						<h2 class="label">como o feed vai ficar</h2>
@@ -141,7 +149,7 @@
 					<section class="ap">
 						<h2 class="title-lg">{a.title}</h2>
 						<p class="lead">{a.intro || 'Marque “aprovado” no que pode seguir e escreva embaixo de cada item o que quer mudar. No fim, toque em “enviar”.'}</p>
-						<ApprovalForm data={a} path="{base}/aprovar/{a.id}" onsent={load} />
+						<ApprovalForm data={a} path="{base}/aprovar/{a.id}" onsent={sent} />
 					</section>
 				{/each}
 				{#if !toAnswer.length}<p>Nada esperando a sua aprovação.</p>{/if}
@@ -150,7 +158,7 @@
 					{#each answered as a (a.id)}
 						<details class="ap">
 							<summary>{a.title}{a.closed ? ' (encerrada)' : ''}</summary>
-							<ApprovalForm data={a} path="{base}/aprovar/{a.id}" onsent={load} />
+							<ApprovalForm data={a} path="{base}/aprovar/{a.id}" onsent={sent} />
 						</details>
 					{/each}
 				{/if}
@@ -275,6 +283,9 @@
 	}
 	.when::first-letter {
 		text-transform: uppercase;
+	}
+	.thanks {
+		font-weight: 700;
 	}
 	.sec {
 		font-weight: 700;

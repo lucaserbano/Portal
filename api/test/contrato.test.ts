@@ -51,6 +51,9 @@ describe('contratos', () => {
     expect(r.status).toBe(200);
     expect(r.headers.get('Content-Type')).toBe('application/pdf');
     expect(r.headers.get('Cache-Control')).toContain('no-store');
+    // com "sandbox", o Safari não desenha o PDF; o tipo é conferido no envio e o nosniff impede virar página
+    expect(r.headers.get('Content-Security-Policy')).not.toContain('sandbox');
+    expect(r.headers.get('X-Content-Type-Options')).toBe('nosniff');
     vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ['Date'] });
     try {
       expect((await raw(url)).status).toBe(403);

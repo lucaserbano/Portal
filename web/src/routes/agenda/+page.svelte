@@ -179,7 +179,7 @@
 		data && filters.dues ? (data.dues ?? []).filter((x) => (!filters.clients.length || filters.clients.includes(x.client_id)) && (filters.done || !x.paid)) : []
 	);
 	const dayDues = (d: Date) => dues.filter((x) => sameDay(new Date(x.at * 1000), d));
-	const openDue = (x: AgDue) => goto(resolve('/clientes/[id]', { id: x.client_id }) + '?aba=perfil');
+	const openDue = (x: AgDue) => goto(resolve('/clientes/[id]', { id: x.client_id }) + '?aba=contrato');
 	const dayPosts = (d: Date) => posts.filter((p) => sameDay(new Date(p.publish_at * 1000), d));
 	const openPost = (p: AgPost) => goto(resolve('/clientes/[id]', { id: p.client_id }) + '?aba=calendario');
 

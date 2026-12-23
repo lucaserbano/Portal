@@ -157,6 +157,9 @@
 		border-bottom: 1px solid var(--ink-line);
 		font-size: var(--t-md);
 	}
+	li.meta {
+		display: block;
+	}
 	li.ok {
 		color: var(--ink-soft);
 	}

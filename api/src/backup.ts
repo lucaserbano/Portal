@@ -68,15 +68,18 @@ export async function buildMarkdownFiles(env: Env) {
 }
 
 // Fora do backup: chaves de acesso (não servem para restaurar) e o controle do próprio D1
-const SKIP = ['sessions', 'login_attempts', 'd1_migrations'];
+const SKIP = ['sessions', 'login_attempts', 'unlock_attempts', 'd1_migrations'];
 
 async function dataFiles(env: Env) {
   const files: Record<string, string> = {};
   const names = (
     await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all<{ name: string }>()
-  ).results.map((r) => r.name);
-  for (const n of names.filter((n) => !SKIP.includes(n))) {
-    const rows = (await env.DB.prepare(`SELECT * FROM "${n}" ORDER BY rowid`).all()).results;
+  ).results
+    .map((r) => r.name)
+    .filter((n) => !SKIP.includes(n));
+  const all = await env.DB.batch<Row>(names.map((n) => env.DB.prepare(`SELECT * FROM "${n}" ORDER BY rowid`)));
+  for (const [i, n] of names.entries()) {
+    const rows = all[i].results;
     // uma linha por registro: o histórico do Git mostra o que mudou
     files[`dados/tabelas/${n}.json`] = `[${rows.map((r) => `\n${JSON.stringify(r)}`).join(',')}\n]\n`;
   }
