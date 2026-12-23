@@ -63,7 +63,7 @@ async function liveItems(env: Env, origin: string, a: Row) {
   );
 }
 
-const hasPosts = (a: Row) => (JSON.parse(a.items_json || '[]') as Snap[]).some((x) => itemKind(a, x) === 'post');
+export const hasPosts = (a: Row) => (JSON.parse(a.items_json || '[]') as Snap[]).some((x) => itemKind(a, x) === 'post');
 
 /** O pedido como o cliente vê (página /a e central) */
 export async function approvalView(env: Env, origin: string, a: Row) {
@@ -79,7 +79,7 @@ export async function approvalView(env: Env, origin: string, a: Row) {
 }
 
 /** Prévia do feed: os posts com data do cliente (os da aprovação aparecem no lugar deles) */
-async function approvalFeed(env: Env, origin: string, cid: string, handle: string | null) {
+export async function approvalFeed(env: Env, origin: string, cid: string, handle: string | null) {
   const ps = (
     await env.DB.prepare("SELECT id, title, format, status, publish_at, cover_key FROM themes WHERE client_id = ? AND publish_at IS NOT NULL AND status != 'descartado'").bind(cid).all<Row>()
   ).results;

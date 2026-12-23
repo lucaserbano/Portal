@@ -306,7 +306,7 @@ async function withImages(env: Env, origin: string, m: Metrics | null) {
 }
 
 // ---------- relatório (portal e página pública /r) ----------
-async function reportData(env: Env, origin: string, cl: Row, p: Period, frozen?: string) {
+export async function reportData(env: Env, origin: string, cl: Row, p: Period, frozen?: string) {
   const { since, until } = range(p.since, p.until);
   const [metrics, posts, done, months] = await Promise.all([
     metricsFor(env, cl, p, { frozen }).catch(() => null),
@@ -338,7 +338,7 @@ async function reportData(env: Env, origin: string, cl: Row, p: Period, frozen?:
   };
 }
 /** Calendário do mês atual e do próximo + prévia do perfil (o mesmo da aba "agenda e métricas") */
-async function agendaData(env: Env, origin: string, cl: Row) {
+export async function agendaData(env: Env, origin: string, cl: Row) {
   const [y, mo] = ymd(now()).split('-').map(Number);
   const start = dayStart(`${y}-${String(mo).padStart(2, '0')}-01`);
   const end = dayStart(mo >= 11 ? `${y + 1}-${String(mo - 10).padStart(2, '0')}-01` : `${y}-${String(mo + 2).padStart(2, '0')}-01`);
@@ -364,7 +364,7 @@ const lastMonth = () => {
   const [y, m] = d.split('-').map(Number);
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 };
-const validMonth = (m: string | undefined) => !!m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) && m <= lastMonth();
+export const validMonth = (m: string | undefined) => !!m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) && m <= lastMonth();
 const rtoken = () => crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '').slice(0, 8);
 const reportUrl = (env: Env, t: string | null) => (t ? `${env.CLIENT_URL}/r/${t}` : null);
 

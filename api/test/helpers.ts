@@ -37,6 +37,8 @@ const OPEN = [
   'GET /health', 'POST /auth/login', 'GET /files/:key{.+}', 'GET /mimg', 'GET /widget', 'GET /public/login-image', 'GET /public/config',
   'GET /public/c/:token', 'GET /public/t/:token', 'GET /public/r/:token',
   'GET /public/a/:token', 'POST /public/a/:token', 'GET /public/forms/:slug', 'POST /public/forms/:slug',
+  ...['tarefas', 'aprovar', 'posts', 'metricas', 'formularios', 'contrato', 'reuniao'].map((s) => `GET /public/c/:token/${s}`),
+  ...['aprovar/:id', 'formularios/:id', 'desbloquear', 'reuniao'].map((s) => `POST /public/c/:token/${s}`),
   'GET /public/agendar', 'POST /public/agendar', 'GET /public/reserva/:token', 'POST /public/reserva/:token/remarcar', 'POST /public/reserva/:token/cancelar',
 ];
 const registered = [...new Set(app.routes.filter((r) => r.method !== 'ALL').map((r) => `${r.method} ${r.path}`))];

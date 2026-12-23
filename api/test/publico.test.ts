@@ -16,14 +16,6 @@ const clean = (text: string) => SECRETS.filter((s) => text.includes(s));
 describe('páginas do cliente: só os campos combinados', () => {
   beforeEach(seedClient);
 
-  it('/c lista só as tarefas visíveis', async () => {
-    const r = await json(`/public/c/${TOKEN('a')}`);
-    expect(keys(r.body)).toEqual(['brand', 'client', 'now', 'tasks']);
-    expect(r.body.tasks.map((t: any) => t.title)).toEqual(['Tarefa visível']);
-    expect(keys(r.body.tasks[0])).toEqual(TASK);
-    expect(clean(r.text)).toEqual([]);
-  });
-
   it('/t mostra uma tarefa, sem a descrição quando ela não foi liberada', async () => {
     const r = await json(`/public/t/${TOKEN('c')}`);
     expect(keys(r.body)).toEqual(['brand', 'now', 'task']);

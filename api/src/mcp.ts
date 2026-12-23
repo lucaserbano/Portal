@@ -9,6 +9,8 @@ import { agenda } from './agenda';
 import { forms } from './forms';
 import { social } from './social';
 import { share } from './share';
+import { projects } from './projects';
+import { booking } from './booking';
 import { TZ, syncTasks, zoned } from './caldav';
 import { logActivity } from './activity';
 
@@ -23,6 +25,8 @@ internal.route('/', agenda);
 internal.route('/', forms);
 internal.route('/', social);
 internal.route('/', share);
+internal.route('/', projects);
+internal.route('/', booking);
 
 async function call<T = any>(env: Env, ctx: ExecutionContext, method: string, path: string, body?: unknown): Promise<T> {
   const r = await internal.request(
@@ -206,6 +210,30 @@ const TOOLS: Tool[] = [
         roteiros: d.scripts.map((s: Row) => ({ id: s.id, titulo: s.title, formato: s.format, status: s.status, resumo: s.excerpt })),
       };
     },
+  },
+  {
+    name: 'ler_projeto',
+    description: 'Projetos de um cliente: situação (em dia, atrasado, adiantado, concluido), etapa atual e as etapas com datas previstas e de conclusão.',
+    inputSchema: S({ cliente_id: str('id do cliente') }, ['cliente_id']),
+    readOnly: true,
+    run: async (a, env, ctx) =>
+      (await call(env, ctx, 'GET', `/clients/${encodeURIComponent(a.cliente_id)}/projects`)).projects.map((p: Row) => ({
+        id: p.id,
+        projeto: p.name,
+        situacao: p.status,
+        etapa_atual: p.stages[p.current]?.name ?? null,
+        inicio: p.start_on,
+        fim_previsto: p.end_on,
+        etapas: p.stages.map((s: Row) => ({ etapa: s.name, inicio: s.start_on, fim_previsto: s.end_on, concluida_em: s.done_on, nota: s.note })),
+      })),
+  },
+  {
+    name: 'listar_reservas',
+    description: 'Próximas reuniões marcadas pela página de agendamento ou pela central do cliente.',
+    inputSchema: S({}),
+    readOnly: true,
+    run: async (_a, env, ctx) =>
+      (await call(env, ctx, 'GET', '/bookings')).bookings.map((b: Row) => ({ id: b.id, inicio: fmt(b.start_at), fim: fmt(b.end_at), nome: b.name, email: b.email, telefone: b.phone, cliente: b.client, assunto: b.note })),
   },
   {
     name: 'criar_temas',

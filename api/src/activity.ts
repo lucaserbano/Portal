@@ -8,6 +8,8 @@ const KEEP_DAYS = 365;
 const now = () => Math.floor(Date.now() / 1000);
 const IGNORE = /^\/(auth|sessions|widget|backup|agenda|mail)\b/;
 
+const PUBLIC_ENTITY: Record<string, string> = { a: 'approvals', aprovar: 'approvals', formularios: 'forms', reuniao: 'bookings', agendar: 'bookings', reserva: 'bookings', desbloquear: 'contracts' };
+
 export const logActivity =
   (actor: Actor): MiddlewareHandler<{ Bindings: Env }> =>
   async (c, next) => {
@@ -23,7 +25,9 @@ export const logActivity =
       const made = (await c.res.clone().json().catch(() => null)) as { id?: unknown } | null;
       if (typeof made?.id === 'string') id = made.id;
     }
-    const entity = isPublic ? ({ a: 'approvals', forms: 'forms' }[parts[1]] ?? parts[1]) : parts[0];
+    // central do cliente: /public/c/:token/<seção>
+    const area = parts[1] === 'c' ? parts[3] : parts[1];
+    const entity = isPublic ? (PUBLIC_ENTITY[area] ?? area) : parts[0];
     c.executionCtx.waitUntil(
       c.env.DB.prepare('INSERT INTO activity (at, actor, route, entity, entity_id) VALUES (?, ?, ?, ?, ?)')
         .bind(now(), actor, `${c.req.method} ${route}`, entity, id)
