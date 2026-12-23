@@ -57,6 +57,8 @@ export interface Env {
   ARS_IMAP_PASSWORD?: string;
   /** só para testes locais: outra base da Graph API */
   META_GRAPH?: string;
+  /** só para testes locais: um Claude de mentira no lugar de api.anthropic.com */
+  CLAUDE_BASE?: string;
 }
 
 // ---------- Conector do Claude (MCP + OAuth) ----------

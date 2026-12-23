@@ -1,228 +1,204 @@
 <script lang="ts">
-	import PageBg from '#lib/components/PageBg.svelte';
+	// Página do dia: cada agente entrega cartões numa coluna; nada acontece sem um toque daqui
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api.ts';
-	import Doodle from '#lib/components/Doodle.svelte';
-	import { plural } from '#lib/model.ts';
-	import BoardChecklists from '#lib/components/BoardChecklists.svelte';
+	import { type Day, busy } from '#lib/dia.ts';
+	import { money } from '#lib/money.ts';
+	import AgentColumn from '#lib/components/dia/AgentColumn.svelte';
 	import TaskPanel from '#lib/components/TaskPanel.svelte';
 
-	type Board = { id: string; name: string; lists: number; open_tasks: number; late_tasks: number };
-
-	let data = $state(api<{ boards: Board[]; inbox: number }>('/boards'));
-	let newBoard = $state('');
-	// "checklists": os checklists de todos os quadros de uma vez (como no quadro, mas de todos)
-	let view = $state<'quadros' | 'checklists'>('quadros');
+	let d = $state<Day | null>(null);
+	let err = $state('');
+	let saving = $state(false);
 	let openTask = $state<string | null>(null);
-	let reload = $state(0);
 
-	async function createBoard(e: SubmitEvent) {
-		e.preventDefault();
-		if (!newBoard.trim()) return;
-		await api('/boards', { method: 'POST', body: JSON.stringify({ name: newBoard }) });
-		newBoard = '';
-		data = api<{ boards: Board[]; inbox: number }>('/boards');
+	async function load() {
+		try {
+			d = await api<Day>('/day');
+			err = '';
+		} catch (e) {
+			err = (e as Error).message;
+		}
+	}
+	load();
+
+	async function go(path: '/day/start' | '/day/end') {
+		if (saving) return;
+		saving = true;
+		try {
+			await api(path, { method: 'POST' });
+			await load();
+		} catch (e) {
+			err = (e as Error).message;
+		}
+		saving = false;
 	}
 
-	const today = new Date().toLocaleDateString('pt-BR', {
-		weekday: 'long',
-		day: 'numeric',
-		month: 'long'
+	// enquanto alguém trabalha, confere a cada 15 s; ao voltar para a aba, confere na hora
+	const working = $derived(!!d?.agents.some((a) => busy(a.run)));
+	$effect(() => {
+		if (!working) return;
+		const t = setInterval(() => document.visibilityState === 'visible' && load(), 15_000);
+		return () => clearInterval(t);
 	});
+
+	const isOpen = $derived(!!d?.started_at && !d.ended_at);
+	const todo = $derived(d?.items.filter((i) => i.kind === 'acao' && i.state !== 'feito').length ?? 0);
+	const none = $derived(!!d && !d.agents.some((a) => a.connected));
+	const date = $derived(new Date(`${d?.day ?? ''}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
+	const time = (t: number) => new Date(t * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 </script>
 
-<PageBg kind="comprimidos" />
+<svelte:head><title>Pyle</title></svelte:head>
+<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && load()} />
 
-<section class="grid head">
-	<h1 class="title-xl">Quadros</h1>
-	<p class="meta date">
-		<span>{today}</span>
-		<button class="link" onclick={() => (view = view === 'quadros' ? 'checklists' : 'quadros')} aria-pressed={view === 'checklists'}
-			>{view === 'quadros' ? 'checklists' : 'quadros'}</button
-		>
-	</p>
-</section>
-
-{#if view === 'checklists'}
-	<section class="cl">
-		{#key reload}<BoardChecklists onopen={(tid) => (openTask = tid)} />{/key}
+{#if d}
+	<section class="head">
+		<div>
+			<h1 class="title-xl">Pyle</h1>
+			<p class="label day">
+				<span class="date">{date}</span>
+				{#if d.ended_at}<span>encerrado às {time(d.ended_at)}</span>{:else if d.started_at}<span>começou às {time(d.started_at)}</span>{:else if d.paused}<span>horários pausados</span>{/if}
+				{#if todo}<b>{todo} {todo === 1 ? 'cartão precisa' : 'cartões precisam'} de você</b>{/if}
+			</p>
+		</div>
+		{#if isOpen}
+			<button class="btn big" disabled={saving} onclick={() => go('/day/end')}>finalizar o dia</button>
+		{:else}
+			<button class="btn primary big" disabled={saving} onclick={() => go('/day/start')}>{saving ? 'chamando os agentes…' : d.ended_at ? 'reabrir o dia' : 'iniciar o dia'}</button>
+		{/if}
 	</section>
-	{#if openTask}
-		<TaskPanel id={openTask} onclose={() => (openTask = null)} onchange={() => reload++} />
+	{#if err}<p class="err" role="alert">{err}</p>{/if}
+	{#if none}<p class="label none">Nenhum agente está ligado ainda. <a href={resolve('/ajustes')}>Veja como ligar em Ajustes.</a></p>{/if}
+
+	{#if d.ended_at && d.summary}
+		{@const s = d.summary}
+		<section class="sum" aria-label="Resumo do dia">
+			<dl>
+				<div><dt>tarefas concluídas</dt><dd class="num-fino">{s.done}</dd></div>
+				<div><dt>cartões resolvidos</dt><dd class="num-fino">{s.acted}</dd></div>
+				<div><dt>ficaram para depois</dt><dd class="num-fino">{s.pending}</dd></div>
+				<div><dt>recebido hoje</dt><dd class="num-fino">{money(s.received_cents)}</dd></div>
+			</dl>
+			<div class="lists">
+				{#if s.done_titles.length}<div><h2>Concluído</h2><ul>{#each s.done_titles as t, i (i)}<li>{t}</li>{/each}</ul></div>{/if}
+				{#if s.tomorrow.length}<div><h2>Amanhã</h2><ul>{#each s.tomorrow as t, i (i)}<li>{t.title}</li>{/each}</ul></div>{/if}
+			</div>
+		</section>
 	{/if}
-{:else}
-{#await data}
-	<p class="meta">carregando…</p>
-{:then { boards, inbox }}
-	<section class="grid boards">
-		<a class="box inbox" href={resolve('/inbox')}>
-			<Doodle name="inbox" />
-			<span class="name">Inbox</span>
-			<span class="meta">{inbox} {inbox === 1 ? 'tarefa' : 'tarefas'} sem destino</span>
-		</a>
-		{#each boards as b (b.id)}
-			<a class="box board" href={resolve('/b/[id]', { id: b.id })}>
-				<span class="name">{b.name}</span>
-				<span class="meta counts">
-					<span>{b.lists} cards</span>
-					<span class="open">{plural(b.open_tasks, 'aberta')}</span>
-					<span class:late={b.late_tasks > 0}>{plural(b.late_tasks, 'atrasada')}</span>
-				</span>
-			</a>
+
+	<div class="cols">
+		{#each d.agents as a (a.id)}
+			<AgentColumn agent={a} items={d.items.filter((i) => i.agent === a.id)} started={!!d.started_at} onchange={load} ontask={(id) => (openTask = id)} />
 		{/each}
-		<form class="box newboard" onsubmit={createBoard}>
-			<input class="field" placeholder="+ novo quadro" bind:value={newBoard} aria-label="Nome do novo quadro" />
-			{#if newBoard.trim()}<button class="btn">criar</button>{/if}
-		</form>
-	</section>
-{:catch err}
-	<p class="err" role="alert">{err.message}</p>
-{/await}
+	</div>
+{:else if err}
+	<p class="err" role="alert">{err} <button class="btn" onclick={load}>tentar de novo</button></p>
+{:else}
+	<p class="meta">carregando…</p>
 {/if}
+
+{#if openTask}<TaskPanel id={openTask} onclose={() => (openTask = null)} onchange={load} />{/if}
 
 <style>
 	.head {
+		display: flex;
 		align-items: end;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 16px;
 		padding-bottom: 14px;
 		border-bottom: var(--rule);
 		margin-bottom: var(--gutter);
 	}
-	.head h1 {
-		grid-column: 1 / span 8;
+	.day {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 18px;
+		margin-top: clamp(14px, 1.8vw, 24px);
+	}
+	.date::first-letter {
+		text-transform: uppercase;
 	}
 	.date {
-		color: var(--black); /* sobre os comprimidos o cinza some */
-		grid-column: 9 / span 4;
-		justify-self: end;
-		display: flex;
-		gap: 16px;
-		align-items: baseline;
+		display: inline-block;
 	}
-	.link {
-		background: none;
-		border: 0;
-		padding: 0;
-		font: inherit;
-		color: var(--black);
-		cursor: pointer;
-		text-decoration: underline;
-		text-underline-offset: 3px;
+	.big {
+		padding: 14px 22px;
+		font-size: var(--t-md);
 	}
-	.link:hover {
-		color: var(--accent);
-	}
-	/* sobre os comprimidos: fundo liso para o texto dos checklists ficar legível */
-	.cl {
-		background: var(--white);
-		padding: 14px 16px 18px;
-	}
-	.board {
-		min-height: 150px;
-	}
-	.box {
-		grid-column: span 4;
-		display: flex;
-		flex-direction: column;
-		justify-content: space-between;
-		gap: 24px;
-		padding: 16px;
-		text-decoration: none;
-		transition: background 0.12s;
-	}
-	/* inverter ao passar o mouse só onde há mouse: no celular o último quadro tocado ficava invertido */
-	@media (hover: hover) {
-		.box:hover {
-			background: var(--black);
-			color: var(--white);
-		}
-		.box:hover .meta {
-			color: var(--white);
-		}
-		.inbox:hover {
-			background: var(--white);
-			color: var(--black);
-		}
-		.inbox:hover .meta {
-			color: var(--black);
-		}
-	}
-	/* a Inbox ao contrário dos quadros: escura de dia, clara à noite */
-	.inbox {
-		background: var(--black);
-		color: var(--white);
-		border-color: var(--black);
-	}
-	.inbox .meta {
-		color: var(--white);
-		opacity: 0.75;
-	}
-	.inbox {
-		grid-column: span 12;
-		flex-direction: row;
-		align-items: center;
-		justify-content: flex-start;
-		min-height: 0;
-		gap: 16px;
-	}
-	.inbox .meta {
-		margin-left: auto;
-	}
-	.name {
-		font-size: var(--t-lg);
-		letter-spacing: -0.01em;
-	}
-	.counts {
-		display: flex;
-		gap: 16px;
-		flex-wrap: wrap;
-	}
-	.open {
-		font-weight: 700;
-	}
-	.late {
-		color: var(--accent);
-	}
-	@media (hover: hover) {
-		.box:hover .late {
-			color: var(--accent);
-		}
-	}
-	.newboard {
-		min-height: 150px;
-		border-style: dashed;
-		border-color: var(--grey);
-		justify-content: flex-start;
-	}
-	@media (hover: hover) {
-		.newboard:hover {
-			background: var(--white);
-			color: var(--black);
-		}
-	}
-	.newboard .btn {
-		align-self: flex-start;
+	.none,
+	.err {
+		margin-bottom: var(--gutter);
 	}
 	.err {
 		color: var(--accent);
 	}
-	@media (max-width: 1000px) {
-		.box {
-			grid-column: span 6;
+	.cols {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: var(--gutter) clamp(12px, 1.4vw, 22px);
+		align-items: start;
+	}
+	.sum {
+		margin-bottom: calc(var(--gutter) * 1.5);
+	}
+	dl {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: var(--gutter);
+		margin: 0;
+	}
+	dl div {
+		display: flex;
+		flex-direction: column-reverse;
+		justify-content: flex-end;
+	}
+	dt {
+		font-size: var(--t-sm);
+	}
+	dd {
+		margin: 0;
+		font-size: clamp(34px, 4.6vw, 64px);
+		line-height: 1;
+	}
+	.lists {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--gutter);
+		margin-top: 18px;
+	}
+	.lists h2 {
+		font-size: var(--t-sm);
+		font-weight: 700;
+	}
+	ul {
+		margin: 4px 0 0;
+		padding: 0;
+		list-style: none;
+		font-size: var(--t-sm);
+	}
+	li {
+		border-top: var(--rule-soft);
+		padding: 6px 0;
+		overflow-wrap: anywhere;
+	}
+	@media (max-width: 1100px) {
+		.cols {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
-	@media (max-width: 600px) {
-		.box,
-		.inbox {
-			grid-column: span 12;
+	@media (max-width: 640px) {
+		.cols,
+		.lists {
+			grid-template-columns: minmax(0, 1fr);
 		}
-		.date {
-			grid-column: 1 / -1;
-			justify-self: start;
+		dl {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
-	}
-	@media (max-width: 600px) {
-		.title-xl {
-			font-size: clamp(40px, 12vw, 64px);
+		.big {
+			width: 100%;
+			justify-content: center;
 		}
 	}
 </style>

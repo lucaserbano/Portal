@@ -227,7 +227,7 @@
 			return;
 		}
 		await api(`/boards/${bid}`, { method: 'DELETE' });
-		goto(resolve('/'));
+		goto(resolve('/quadros'));
 	}
 
 	const counts = (items: Item[]) => {

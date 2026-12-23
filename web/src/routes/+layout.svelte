@@ -15,7 +15,8 @@
 	let { children }: LayoutProps = $props();
 
 	const nav = [
-		{ href: '/', label: 'quadros' },
+		{ href: '/', label: 'hoje' },
+		{ href: '/quadros', label: 'quadros' },
 		{ href: '/inbox', label: 'inbox' },
 		{ href: '/agenda', label: 'agenda' },
 		{ href: '/formularios', label: 'formulários' },
@@ -38,10 +39,10 @@
 
 	function active(href: string) {
 		const id = page.route.id ?? '';
-		return href === '/' ? id === '/' || id.startsWith('/b/') : id.startsWith(href);
+		return href === '/' ? id === '/' : id.startsWith(href) || (href === '/quadros' && id.startsWith('/b/'));
 	}
 
-	// Abertura: toda vez que se chega à página principal (login, recarregar, voltar para "quadros")
+	// Abertura: toda vez que se chega à página principal (login, recarregar, voltar para "hoje")
 	let showIntro = $state(false);
 	let introKey = $state(0);
 	let lastRoute = '';
@@ -97,7 +98,7 @@
 		if (menuOpen && !(e.target as HTMLElement).closest('.qwrap')) menuOpen = null;
 	}
 	const MENU = {
-		quadros: { all: 'todos os quadros', href: '/' as const, item: (id: string) => resolve('/b/[id]', { id }) },
+		quadros: { all: 'todos os quadros', href: '/quadros' as const, item: (id: string) => resolve('/b/[id]', { id }) },
 		clientes: { all: 'todos os clientes', href: '/clientes' as const, item: (id: string) => resolve('/clientes/[id]', { id }) }
 	};
 	const curId = $derived(page.route.id === '/b/[id]' || page.route.id === '/clientes/[id]' ? page.params.id : '');
@@ -170,10 +171,10 @@
 {:else if auth.in}
 	<header class="page top noprint">
 		<div class="bar grid">
-			<a class="brand" href={resolve('/')} aria-label="Πύλη, quadros"><Symbol size={22} /><Wordmark height="30px" /></a>
+			<a class="brand" href={resolve('/')} aria-label="Πύλη, hoje"><Symbol size={22} /><Wordmark height="30px" /></a>
 			<nav aria-label="Principal">
 				{#each nav as item (item.href)}
-					{#if item.href === '/' || item.href === '/clientes'}
+					{#if item.href === '/quadros' || item.href === '/clientes'}
 						{@const m = item.label as Menu}
 						<!-- "quadros" e "clientes" abrem a lista para ir direto a um quadro ou cliente -->
 						<span class="qwrap" role="presentation" onpointerenter={(e) => hoverIn(e, m)} onpointerleave={hoverOut}>

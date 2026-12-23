@@ -36,9 +36,9 @@ const WHY: Record<number, string> = {
 };
 
 /** Chama a tarefa no Claude (API experimental, sem SDK: platform.claude.com/docs/en/api/claude-code/routines-fire). Devolve o endereço da sessão ou o motivo da falha (nunca o texto da resposta: pode ter a chave). */
-async function fire(s: { id: string; token: string }, run: string): Promise<{ url?: string; error?: string }> {
+async function fire(env: Env, s: { id: string; token: string }, run: string): Promise<{ url?: string; error?: string }> {
   try {
-    const r = await fetch(`https://api.anthropic.com/v1/claude_code/routines/${s.id}/fire`, {
+    const r = await fetch(`${env.CLAUDE_BASE || 'https://api.anthropic.com'}/v1/claude_code/routines/${s.id}/fire`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${s.token}`, 'anthropic-version': '2026-10-21', 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: `execucao: ${run}` }),
@@ -66,7 +66,7 @@ export async function fireAgents(env: Env, slot: string, ids: readonly AgentId[]
       .bind(newId('ex'), today(), agent, slot, by, t, t - TIMEOUT_S)
       .first<{ id: string }>();
     if (!run) return false;
-    const { url, error } = await fire(s, run.id);
+    const { url, error } = await fire(env, s, run.id);
     // só mexe se o agente ainda não começou: ele pode ser mais rápido que a resposta do disparo
     if (error) await env.DB.prepare("UPDATE agent_runs SET status = 'erro', error = ? WHERE id = ? AND status = 'pedido'").bind(error, run.id).run();
     else await env.DB.prepare('UPDATE agent_runs SET session_url = ? WHERE id = ?').bind(url ?? null, run.id).run();
@@ -136,7 +136,7 @@ agents.post('/agents/:agent/run', async (c) => {
   return c.json(await fireAgents(c.env, `x:${now()}`, [a.id], 'botao'));
 });
 
-agents.get('/agents/settings', async (c) => c.json({ paused: await paused(c.env), agents: AGENTS.map((a) => ({ ...a, connected: !!secret(c.env, a.id) })) }));
+agents.get('/agents/settings', async (c) => c.json({ paused: await paused(c.env), mailbox: !!c.env.ARS_IMAP_PASSWORD, url: `${c.env.AGENTS_URL ?? c.env.SITE_URL}/mcp`, agents: AGENTS.map((a) => ({ ...a, connected: !!secret(c.env, a.id) })) }));
 agents.put('/agents/settings', async (c) => {
   const b = await c.req.json<Row>();
   await c.env.DB.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').bind(KEY, JSON.stringify({ paused: !!b.paused })).run();

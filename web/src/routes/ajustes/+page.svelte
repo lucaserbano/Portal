@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import { widgetScript } from '#lib/scriptable.ts';
+	import AgentSettings from '#lib/components/AgentSettings.svelte';
 	import BookingSettings from '#lib/components/BookingSettings.svelte';
 	import BusinessSettings from '#lib/components/BusinessSettings.svelte';
 	import Devices from '#lib/components/Devices.svelte';
@@ -49,6 +50,11 @@
 	<section class="block">
 		<h2 class="title-lg">Orçamentos e contratos</h2>
 		<BusinessSettings />
+	</section>
+
+	<section class="block">
+		<h2 class="title-lg">Agentes do dia</h2>
+		<AgentSettings />
 	</section>
 
 	<section class="block">
