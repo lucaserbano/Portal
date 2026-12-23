@@ -8,7 +8,7 @@ const KEEP_DAYS = 365;
 const now = () => Math.floor(Date.now() / 1000);
 const IGNORE = /^\/(auth|sessions|widget|backup|agenda|mail)\b/;
 
-const PUBLIC_ENTITY: Record<string, string> = { a: 'approvals', aprovar: 'approvals', formularios: 'forms', reuniao: 'bookings', agendar: 'bookings', reserva: 'bookings', desbloquear: 'contracts' };
+const PUBLIC_ENTITY: Record<string, string> = { a: 'approvals', aprovar: 'approvals', formularios: 'forms', reuniao: 'bookings', agendar: 'bookings', reserva: 'bookings', desbloquear: 'contracts', p: 'proposals' };
 
 export const logActivity =
   (actor: Actor): MiddlewareHandler<{ Bindings: Env }> =>

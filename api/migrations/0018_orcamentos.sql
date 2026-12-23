@@ -20,6 +20,7 @@ CREATE TABLE proposals (
   notes TEXT NOT NULL DEFAULT '',            -- só o dono vê
   status TEXT NOT NULL DEFAULT 'rascunho',   -- rascunho | enviado | aceito | recusado
   token TEXT NOT NULL UNIQUE,                -- link /p/<token>
+  sent_on TEXT,                              -- dia em que o link foi aberto ao cliente
   version INTEGER NOT NULL DEFAULT 1,        -- muda a cada edição: o aceite diz qual versão a pessoa leu
   accepted_at INTEGER,
   accepted_name TEXT NOT NULL DEFAULT '',
