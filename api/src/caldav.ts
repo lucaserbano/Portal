@@ -24,6 +24,8 @@ export type CalEvent = {
   notes: string;
   remind_min: number | null;
   recurring: boolean;
+  /** não ocupa a agenda: "mostrar como livre" ou cancelado */
+  free: boolean;
 };
 
 type Row = Record<string, any>;
@@ -102,6 +104,7 @@ export async function calendars(env: Env, fresh = false): Promise<Cal[]> {
       <d:prop><d:displayname/><d:resourcetype/><c:supported-calendar-component-set/><a:calendar-color/></d:prop></d:propfind>`,
     { Depth: '1' },
   );
+  if (!r.ok) throw new Error(`O iCloud não devolveu os calendários (${r.status}).`);
   const list: Cal[] = [];
   for (const x of responses(await r.text())) {
     if (!/<(?:\w+:)?calendar\b/.test(tag(x, 'resourcetype'))) continue;
@@ -318,13 +321,14 @@ function parseEvents(ics: string, href: string, etag: string, cal: string): CalE
       notes: unesc(get('DESCRIPTION')?.value ?? ''),
       remind_min: remind,
       recurring,
+      free: get('TRANSP')?.value === 'TRANSPARENT' || get('STATUS')?.value === 'CANCELLED',
     });
   }
   return out;
 }
 
 /** Eventos de um calendário num intervalo (repetições já expandidas pelo iCloud) */
-async function query(env: Env, cal: Cal, from: number, to: number) {
+async function query(env: Env, cal: Cal, from: number, to: number, strict = false) {
   const range = `start="${utcStamp(from)}" end="${utcStamp(to)}"`;
   const r = await dav(
     env,
@@ -336,7 +340,10 @@ async function query(env: Env, cal: Cal, from: number, to: number) {
     </c:calendar-query>`,
     { Depth: '1' },
   );
-  if (!r.ok) return [];
+  if (!r.ok) {
+    if (strict) throw new Error(`O calendário ${cal.name} não respondeu (${r.status}).`);
+    return [];
+  }
   const out: CalEvent[] = [];
   for (const x of responses(await r.text())) {
     const data = xmlText(tag(x, 'calendar-data'));
@@ -360,6 +367,20 @@ export async function listEvents(env: Env, from: number, to: number) {
   }
 }
 
+/** O que ocupa a agenda, para oferecer horários de reunião. Diferente de listEvents, qualquer falha vira erro:
+ *  melhor não oferecer nada do que oferecer um horário ocupado. */
+export async function busyEvents(env: Env, from: number, to: number) {
+  if (!configured(env)) throw new Error('iCloud não configurado.');
+  await pyleCalendar(env);
+  const cals = await calendars(env);
+  if (!cals.length) throw new Error('O iCloud não devolveu os calendários.');
+  const all = await Promise.all(cals.map((c) => query(env, c, from, to, true)));
+  return all
+    .flat()
+    .filter((e) => !e.free && !e.uid.startsWith('pyle-task-') && !e.uid.startsWith('pyle-post-'))
+    .map(({ start, end, uid }) => ({ start, end, uid }));
+}
+
 /** Garante que o endereço pertence à pasta de calendários desta conta */
 async function ownHref(env: Env, href: string) {
   const h = await home(env);
@@ -375,7 +396,7 @@ export async function createEvent(env: Env, e: EventInput) {
   const href = cal + uid + '.ics';
   const r = await dav(env, 'PUT', href, buildEvent(uid, e), { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' });
   if (!r.ok) throw new Error(`O iCloud não aceitou o evento (${r.status}).`);
-  return { href };
+  return { href, uid };
 }
 
 export async function updateEvent(env: Env, href: string, uid: string, e: EventInput) {

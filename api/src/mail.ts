@@ -10,7 +10,7 @@ export type Mail = {
   text: string;
   html?: string;
   replyTo?: string;
-  attachments?: { filename: string; content: string }[];
+  attachments?: { filename: string; content: string; type?: string }[];
 };
 
 const b64 = (s: string) => btoa(Array.from(new TextEncoder().encode(s), (b) => String.fromCharCode(b)).join(''));
@@ -29,7 +29,7 @@ export async function sendMail(env: Env, m: Mail) {
       text: m.text,
       html: m.html,
       reply_to: m.replyTo,
-      attachments: m.attachments?.map((a) => ({ filename: a.filename, content: b64(a.content) })),
+      attachments: m.attachments?.map((a) => ({ filename: a.filename, content: b64(a.content), content_type: a.type })),
     }),
   });
   if (!r.ok) console.log(JSON.stringify({ onde: 'email', status: r.status, erro: await r.text() }));
