@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import type { Env } from './index';
 import { newCode } from './access';
 import { business } from './business';
+import { dropOpenParcels, signContract } from './entry';
 import { signedUrl, usedBytes } from './files';
 import { money, split } from './finance';
 import { CONTRACT_MODEL, fill, inWords, taxId } from './legal';
@@ -185,7 +186,27 @@ contracts.patch('/contracts/:id', async (c) => {
     if (b.project_id && !p) return c.json({ error: 'Projeto não encontrado.' }, 404);
     set.project_id = p?.id ?? null;
   }
-  await c.env.DB.prepare(`UPDATE contracts SET ${Object.keys(set).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...Object.values(set), c.req.param('id')).run();
+  // assinar é tudo ou nada: quem grava a situação é signContract, junto com o resto
+  const signing = cur.body !== null && set.status === 'assinado' && cur.status !== 'assinado';
+  const next = { ...cur, ...set };
+  if (signing) delete set.status;
+  const save = c.env.DB.prepare(`UPDATE contracts SET ${Object.keys(set).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).bind(...Object.values(set), cur.id);
+  if (cur.body === null) {
+    await save.run();
+    return c.json({ ok: true });
+  }
+  if (signing) {
+    if (!cur.r2_key) return c.json({ error: 'Envie primeiro o PDF assinado pelas duas partes.' }, 409);
+    await save.run();
+    return c.json({ ok: true, ...(await signContract(c.env, next, next.signed_on ?? today(), next.fields_json)) });
+  }
+  const stmts = [save];
+  // assinatura desfeita: some o que ainda não foi pago
+  if (cur.status === 'assinado' && set.status === 'enviado') stmts.push(dropOpenParcels(c.env, cur.id));
+  if (set.signed_on && set.signed_on !== cur.signed_on) {
+    stmts.push(c.env.DB.prepare("UPDATE receivables SET due_on = ? WHERE contract_id = ? AND kind = 'assinatura' AND received_on IS NULL").bind(set.signed_on, cur.id));
+  }
+  await c.env.DB.batch(stmts);
   return c.json({ ok: true });
 });
 
@@ -207,7 +228,7 @@ contracts.post('/contracts/:id/file', async (c) => {
 
 contracts.delete('/contracts/:id', async (c) => {
   const cur = await c.env.DB.prepare('SELECT r2_key FROM contracts WHERE id = ?').bind(c.req.param('id')).first<Row>();
-  await c.env.DB.prepare('DELETE FROM contracts WHERE id = ?').bind(c.req.param('id')).run();
+  await c.env.DB.batch([dropOpenParcels(c.env, c.req.param('id')), c.env.DB.prepare('DELETE FROM contracts WHERE id = ?').bind(c.req.param('id'))]);
   if (cur?.r2_key) await c.env.FILES.delete(cur.r2_key);
   return c.json({ ok: true });
 });
