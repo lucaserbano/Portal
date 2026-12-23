@@ -80,6 +80,7 @@ social.get('/clients/:id', async (c) => {
   const client = await c.env.DB.prepare('SELECT * FROM clients WHERE id = ?').bind(id).first<Row>();
   if (client) client.brand_logo = client.brand_logo_key ? await signedUrl(c.env, new URL(c.req.url).origin, client.brand_logo_key) : null;
   if (!client) return c.json({ error: 'Cliente não encontrado.' }, 404);
+  delete client.access_code_hash;
   const [themes, scripts] = await Promise.all([
     c.env.DB.prepare('SELECT * FROM themes WHERE client_id = ? ORDER BY position DESC, created_at DESC').bind(id).all(),
     c.env.DB.prepare(
