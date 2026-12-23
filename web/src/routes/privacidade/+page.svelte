@@ -7,12 +7,14 @@
 
 <main class="pub">
 	<h1 class="title-xl">Privacidade</h1>
-	<p>Estas páginas servem para você acompanhar o seu projeto, responder formulários e aprovar conteúdos. Aqui está o que acontece com os seus dados.</p>
+	<p>Estas páginas servem para você acompanhar o seu projeto, responder formulários, aprovar conteúdos e marcar reuniões. Aqui está o que acontece com os seus dados.</p>
 
 	<h2 class="title-lg">O que guardamos</h2>
 	<ul>
 		<li>O que você escreve nos formulários, nas aprovações e nos comentários.</li>
 		<li>Dados do projeto: tarefas, temas, datas, imagens e a sua identidade visual.</li>
+		<li>Ao marcar uma reunião: nome, e-mail, telefone (se você informar), o assunto e o horário.</li>
+		<li>O contrato do projeto, que só abre com o seu código de acesso.</li>
 		<li>Números das suas contas do Instagram e de anúncios, quando você autoriza o acesso.</li>
 		<li>Um código gerado a partir do endereço da sua conexão, usado só para barrar envios repetidos. O endereço em si não fica guardado.</li>
 	</ul>
@@ -21,7 +23,7 @@
 	<p>Só para fazer o trabalho contratado e falar com você sobre ele. Não há anúncios nem rastreamento nestas páginas, e os seus dados não são vendidos.</p>
 
 	<h2 class="title-lg">Onde ficam</h2>
-	<p>Em servidores da Cloudflare, com cópia de segurança em um repositório privado no GitHub. Os avisos por e-mail são enviados pelo Resend. Essas empresas podem guardar os dados fora do Brasil.</p>
+	<p>Em servidores da Cloudflare, com cópia de segurança em um repositório privado no GitHub. Os avisos por e-mail são enviados pelo Resend. As reuniões entram na nossa agenda, no iCloud da Apple, e acontecem no Google Meet. Essas empresas podem guardar os dados fora do Brasil.</p>
 
 	<h2 class="title-lg">Por quanto tempo</h2>
 	<p>Enquanto durar o projeto e pelo prazo que a lei exigir depois dele.</p>

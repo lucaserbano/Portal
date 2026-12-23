@@ -99,6 +99,12 @@ describe('central do cliente', () => {
     expect(body.tasks[0]).toMatchObject({ title: 'Tarefa visível', progress: { done: 1, total: 2, pct: 50 }, checklist: [{ text: 'feito', done: true }, { text: 'falta', done: false }] });
   });
 
+  it('posts: calendário, perfil e o @ da conta', async () => {
+    const { body } = await hub('/posts');
+    expect(keys(body)).toEqual(['handle', 'now', 'profile', 'themes', 'today']);
+    expect(body).toMatchObject({ handle: 'teste', themes: [{ title: 'Tema 1' }] });
+  });
+
   it('seção desligada some do esqueleto e o endereço dela também recusa', async () => {
     expect((await ask('PATCH', '/clients/c_1/hub', { sections: ['tarefas', 'invencao'] })).status).toBe(200);
     const a = await hub();

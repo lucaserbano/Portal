@@ -129,7 +129,7 @@ publicHub.post('/public/c/:token/aprovar/:id', async (c) => {
 
 publicHub.get('/public/c/:token/posts', async (c) => {
   const cl = await clientOf(c, 'posts');
-  return cl ? c.json({ ...(await agendaData(c.env, originOf(c), cl)), now: now() }) : c.json(GONE, 404);
+  return cl ? c.json({ ...(await agendaData(c.env, originOf(c), cl)), handle: cl.handle ?? '', now: now() }) : c.json(GONE, 404);
 });
 
 // ?m=AAAA-MM mostra um mês fechado; sem isso, os últimos 30 dias
