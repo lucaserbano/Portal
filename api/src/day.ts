@@ -34,12 +34,18 @@ export async function closeDay(env: Env) {
   await env.DB.prepare('UPDATE workdays SET ended_at = ?, summary_json = ? WHERE day = ? AND ended_at IS NULL').bind(now(), JSON.stringify(summary), d).run();
 }
 
+/** Número para abrir a conversa no WhatsApp (com o 55 do Brasil) */
+const phone = (v: unknown) => {
+  const n = String(v ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  return n.length === 10 || n.length === 11 ? `55${n}` : n.length >= 12 && n.length <= 15 ? n : null;
+};
+
 /** Cartões da tela: ações em aberto, adiados que venceram e o que foi informado ou resolvido hoje */
 export async function dayItems(env: Env) {
   const d = today();
   const rows = (
     await env.DB.prepare(
-      `SELECT i.id, i.agent, i.day, i.kind, i.title, i.text, i.action_json, i.client_id, i.task_id, i.state, i.result, c.name AS client
+      `SELECT i.id, i.agent, i.day, i.kind, i.title, i.text, i.action_json, i.client_id, i.task_id, i.state, i.result, c.name AS client, c.contact_phone
        FROM agent_items i LEFT JOIN clients c ON c.id = i.client_id
        WHERE (i.kind = 'acao' AND i.state IN ('novo', 'fazendo') AND i.day > ?1)
           OR (i.state = 'adiado' AND i.until_day <= ?2)
@@ -50,5 +56,5 @@ export async function dayItems(env: Env) {
       .bind(addDays(d, -KEEP), d, dayStart(d))
       .all<Row>()
   ).results;
-  return rows.map(({ action_json, ...i }) => ({ ...i, state: i.state === 'adiado' ? 'novo' : i.state, action: action_json ? JSON.parse(action_json) : null }));
+  return rows.map(({ action_json, contact_phone, ...i }) => ({ ...i, phone: phone(contact_phone), state: i.state === 'adiado' ? 'novo' : i.state, action: action_json ? JSON.parse(action_json) : null }));
 }

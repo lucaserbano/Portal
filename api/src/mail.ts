@@ -10,6 +10,8 @@ export type Mail = {
   text: string;
   html?: string;
   replyTo?: string;
+  bcc?: string;
+  headers?: Record<string, string>;
   attachments?: { filename: string; content: string; type?: string }[];
 };
 
@@ -29,6 +31,8 @@ export async function sendMail(env: Env, m: Mail) {
       text: m.text,
       html: m.html,
       reply_to: m.replyTo,
+      bcc: m.bcc ? [m.bcc] : undefined,
+      headers: m.headers,
       attachments: m.attachments?.map((a) => ({ filename: a.filename, content: b64(a.content), content_type: a.type })),
     }),
   });
