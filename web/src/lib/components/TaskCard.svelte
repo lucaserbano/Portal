@@ -6,6 +6,7 @@
 		labels,
 		people = [],
 		fields,
+		selected,
 		onopen,
 		ontoggle
 	}: {
@@ -13,6 +14,8 @@
 		labels: Label[];
 		people?: { id: string; name: string }[];
 		fields: CardFields;
+		/** modo de seleção: true/false; fora dele, undefined */
+		selected?: boolean;
 		onopen: () => void;
 		ontoggle: () => void;
 	} = $props();
@@ -24,7 +27,7 @@
 	const excerpt = $derived(plainText(task.description_md).slice(0, 90));
 </script>
 
-<article class="card" class:done={!!task.done_at} class:hascover={fields.cover && !!task.cover_url} style={cardVars(task.color)}>
+<article class="card" class:done={!!task.done_at} class:selected class:hascover={fields.cover && !!task.cover_url} style={cardVars(task.color)}>
 	{#if fields.cover && task.cover_url}<img class="cover" src={task.cover_url} alt="" loading="lazy" draggable="false" />{/if}
 	<button
 		class="check"
@@ -38,7 +41,7 @@
 		{/if}
 	</button>
 
-	<button class="body" onclick={onopen}>
+	<button class="body" onclick={onopen} aria-pressed={selected}>
 		{#if fields.labels && taskLabels.length}
 			<span class="labels">
 				{#each taskLabels as l (l.id)}<span class="lb" style={labelVars(l.color)}>{l.name}</span>{/each}
@@ -75,6 +78,10 @@
 </article>
 
 <style>
+	.card.selected {
+		outline: 2px solid var(--accent);
+		outline-offset: -1px;
+	}
 	.card {
 		background: var(--card-l, var(--white)) !important;
 		display: grid;

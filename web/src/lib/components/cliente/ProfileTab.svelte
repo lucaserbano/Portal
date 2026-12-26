@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api.ts';
+	import BrandManual from './BrandManual.svelte';
 	import type { BrandKey, Client } from './types.ts';
 
 	let { cid, client = $bindable(), say, saveClient }: { cid: string; client: Client; say: (m: string) => void; saveClient: (p: Partial<Client>) => Promise<void> } = $props();
@@ -105,6 +106,9 @@
 			<p class="meta">Aparece no topo da página do cliente e dos formulários com esta marca (escolha a marca nos ajustes do formulário).</p>
 		</div>
 	</dd>
+
+	<dt>manual de marca</dt>
+	<dd><BrandManual {cid} bind:client {say} {saveClient} /></dd>
 
 	<dt></dt>
 	<dd><button class="btn danger" onclick={archive}>{confirmArchive ? 'toque de novo para arquivar' : 'arquivar cliente'}</button></dd>

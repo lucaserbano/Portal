@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api, ApiError } from '#lib/api.ts';
+	import { claude } from '#lib/claude.svelte.ts';
 	import {
 		CARD_COLORS,
 		LABEL_COLORS,
@@ -58,6 +59,7 @@
 	let templateName = $state('');
 	let movePlacement = $state('');
 	let flash = $state('');
+	let descTimer: ReturnType<typeof setTimeout>;
 	let Editor = $state<any>(null);
 
 	import('./Editor.svelte').then((m) => (Editor = m.default)); // carrega o editor só quando precisa
@@ -87,11 +89,15 @@
 
 	$effect(() => {
 		current;
+		claude.changed;
+		clearTimeout(descTimer);
 		task = null;
 		full = null;
 		action = null;
 		load();
 	});
+
+	$effect(() => (task ? claude.show({ tarefa: { id: current, nome: task.title } }) : undefined));
 
 	function say(msg: string) {
 		flash = msg;
@@ -120,7 +126,6 @@
 		}
 	}
 
-	let descTimer: ReturnType<typeof setTimeout>;
 	function onDesc(md: string) {
 		if (!task) return;
 		task.description_md = md;
@@ -486,7 +491,8 @@
 			<div class="actionbox">
 				<p class="label">Pedir ao Claude para quebrar esta tarefa em checklist, riscos e próximos passos.</p>
 				<div class="row wrap">
-					<a class="btn primary" href={claudeUrl} target="_blank" rel="noopener">abrir no Claude ↗</a>
+					<button class="btn primary" onclick={() => claude.ask()}>conversar aqui</button>
+					<a class="btn" href={claudeUrl} target="_blank" rel="noopener">abrir no app do Claude ↗</a>
 					<button class="btn" onclick={copyPrompt}>copiar pedido</button>
 				</div>
 				<p class="meta">Com o conector do πύλη ligado no Claude, ele também consegue criar o checklist direto aqui.</p>
@@ -675,16 +681,16 @@
 <style>
 	.scrim {
 		position: fixed;
-		inset: 0;
+		inset: 0 var(--dock) 0 0;
 		background: var(--scrim);
 		z-index: 10;
 	}
 	.panel {
 		position: fixed;
 		top: 0;
-		right: 0;
+		right: var(--dock);
 		bottom: 0;
-		width: min(620px, 100vw);
+		width: min(620px, calc(100vw - var(--dock)));
 		background: var(--white);
 		border-left: var(--rule);
 		z-index: 11;

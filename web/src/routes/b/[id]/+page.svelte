@@ -9,6 +9,7 @@
 	import { resolve } from '$app/paths';
 	import { dndzone, dragHandle, dragHandleZone, type DndEvent } from 'svelte-dnd-action';
 	import { api } from '#lib/api.ts';
+	import { claude } from '#lib/claude.svelte.ts';
 	import { hscroll } from '#lib/hscroll.ts';
 	import { between, isLate, plural, type CardFields, type Label, type List, type Task } from '#lib/model.ts';
 	import TaskCard from '#lib/components/TaskCard.svelte';
@@ -119,8 +120,23 @@
 
 	$effect(() => {
 		bid;
+		claude.changed; // proposta do Claude confirmada
 		load();
 	});
+
+	// ---------- Escolher tarefas para perguntar ao Claude ----------
+	let picking = $state(false);
+	let picked = $state<string[]>([]);
+	$effect(() => {
+		bid;
+		picking = false;
+		picked = [];
+	});
+	function pick(id: string) {
+		picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id].slice(-30);
+	}
+	const chosen = $derived([...columns.flatMap((c) => c.items), ...loose].filter((t) => picked.includes(t.task_id)).map((t) => ({ id: t.task_id, nome: t.title })));
+	$effect(() => (board ? claude.show({ quadro: { id: board.id, nome: board.name }, tarefas: chosen }) : undefined));
 
 	// ---------- Arrastar tarefas ----------
 	const FLIP = 150;
@@ -272,6 +288,8 @@
 			<button class="link" onclick={() => (view = view === 'quadro' ? 'checklists' : 'quadro')} aria-pressed={view === 'checklists'}
 				>{view === 'quadro' ? 'checklists' : 'quadro'}</button
 			>
+			<button class="link" aria-pressed={picking} onclick={() => ((picking = !picking), (picked = []))}>{picking ? 'cancelar seleção' : 'selecionar'}</button>
+			{#if picked.length}<button class="link" onclick={() => claude.ask()}>pedir ao claude ({picked.length})</button>{/if}
 			<button class="link" onclick={() => (showExport = true)}>exportar</button>
 			<button class="link" onclick={toggleCompact} aria-pressed={compact}>{compact ? 'zoom +' : 'zoom −'}</button>
 			<button class="link" onclick={() => (showSettings = !showSettings)} aria-expanded={showSettings}>exibir</button>
@@ -368,7 +386,8 @@
 									{labels}
 									{people}
 									fields={board.card_fields}
-									onopen={() => (openTask = item.task_id)}
+									selected={picking ? picked.includes(item.task_id) : undefined}
+									onopen={() => (picking ? pick(item.task_id) : (openTask = item.task_id))}
 									ontoggle={() => toggle(item)}
 								/>
 							</div>
@@ -392,7 +411,7 @@
 			<p class="label">No quadro, sem card ({loose.length})</p>
 			<div class="looselist">
 				{#each loose as item (item.id)}
-					<TaskCard task={item} {labels} {people} fields={board.card_fields} onopen={() => (openTask = item.task_id)} ontoggle={() => toggle(item)} />
+					<TaskCard task={item} {labels} {people} fields={board.card_fields} selected={picking ? picked.includes(item.task_id) : undefined} onopen={() => (picking ? pick(item.task_id) : (openTask = item.task_id))} ontoggle={() => toggle(item)} />
 				{/each}
 			</div>
 		</section>

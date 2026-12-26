@@ -59,10 +59,11 @@
 				<b>{fmt(data[hover].v)}</b> <span class="meta">{dayLabel(data[hover].d)}</span>
 			</div>
 		{/if}
-		<table class="sr-only">
+		<!-- tabela ignora a altura de 1px: a caixa em volta é que esconde, senão estica quem rola -->
+		<div class="sr-only"><table>
 			<caption>{title}</caption>
 			<tbody>{#each data as p (p.d)}<tr><th>{dayLabel(p.d)}</th><td>{fmt(p.v)}</td></tr>{/each}</tbody>
-		</table>
+		</table></div>
 	{:else}
 		<p class="meta">sem dados no período</p>
 	{/if}

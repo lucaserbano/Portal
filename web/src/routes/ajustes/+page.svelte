@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api } from '#lib/api.ts';
 	import { widgetScript } from '#lib/scriptable.ts';
+	import AiSettings from '#lib/components/AiSettings.svelte';
 	import AgentSettings from '#lib/components/AgentSettings.svelte';
 	import BookingSettings from '#lib/components/BookingSettings.svelte';
 	import BusinessSettings from '#lib/components/BusinessSettings.svelte';
@@ -85,7 +86,12 @@
 	</section>
 
 	<section class="block">
-		<h2 class="title-lg">Claude no πύλη</h2>
+		<h2 class="title-lg">Claude no site</h2>
+		<AiSettings />
+	</section>
+
+	<section class="block">
+		<h2 class="title-lg">Pyle no app do Claude</h2>
 		<p class="label">
 			Com o conector, o app do Claude (no site, no Mac ou no iPhone) lê e cria coisas aqui: tarefas (inclusive a partir de um documento que você anexar), checklists,
 			temas e roteiros na voz do cliente, eventos na agenda e respostas de formulários. Grátis, sem chave de API.

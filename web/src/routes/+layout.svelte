@@ -7,6 +7,8 @@
 	import { api } from '#lib/api.ts';
 	import { auth, isClientHost } from '#lib/session.svelte.ts';
 	import type { LayoutProps } from './$types';
+	import { claude } from '#lib/claude.svelte.ts';
+	import ClaudePanel from '#lib/components/ClaudePanel.svelte';
 	import Intro from '#lib/components/Intro.svelte';
 	import Symbol from '#lib/components/Symbol.svelte';
 	import Wordmark from '#lib/components/Wordmark.svelte';
@@ -143,6 +145,11 @@
 		};
 	});
 
+	// o painel do Claude empurra a tela para o lado em vez de cobrir (no celular, cobre)
+	$effect(() => {
+		document.documentElement.classList.toggle('docked', claude.open && auth.in && !isLogin && !isPublic);
+	});
+
 	const toggleTheme = () => setTheme(theme.v === 'dark' ? 'light' : 'dark');
 	$effect(() => {
 		document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.v === 'dark' ? '#000000' : '#ffffff');
@@ -151,6 +158,8 @@
 	async function logout() {
 		await api('/auth/logout', { method: 'POST' }).catch(() => {});
 		auth.clear();
+		claude.open = false;
+		claude.reset();
 		goto(resolve('/login'));
 	}
 </script>
@@ -196,6 +205,7 @@
 				{/each}
 			</nav>
 			<span class="right">
+				<button class="out" class:on={claude.open} aria-expanded={claude.open} onclick={() => (claude.open = !claude.open)}>claude</button>
 				<a class="out" href={resolve('/galeria')} class:on={active('/galeria')}>galeria</a>
 				<a class="out" href={resolve('/ajustes')} class:on={active('/ajustes')}>ajustes</a>
 				<button class="out" onclick={toggleTheme} aria-label="Alternar modo noturno">{theme.v === 'dark' ? 'dia' : 'noite'}</button>
@@ -206,6 +216,7 @@
 	<main class="page">
 		{@render children()}
 	</main>
+	{#if claude.open}<ClaudePanel />{/if}
 	{#if showIntro}
 		{#key introKey}<Intro ondone={() => (showIntro = false)} />{/key}
 	{/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Banco de temas do cliente, com as linhas editoriais
 	import { api } from '#lib/api.ts';
+	import { claude } from '#lib/claude.svelte.ts';
 	import { fmtShort, fromInput, plural, toInput } from '#lib/model.ts';
 	import Destination from '#lib/components/Destination.svelte';
 	import { FORMATS, STATUS, claudeLink, formatColor, formatName, profileText, statusName } from '#lib/components/ScriptPanel.svelte';
@@ -208,7 +209,8 @@
 </form>
 <div class="tools">
 	<button class="link" onclick={() => (bulk = !bulk)}>{bulk ? 'fechar' : 'colar vários'}</button>
-	<a class="link" href={ideasUrl} target="_blank" rel="noopener">pedir temas ao Claude ↗</a>
+	<button class="link" onclick={() => claude.ask('Sugira cinco temas novos para este cliente')}>pedir temas ao claude</button>
+	<a class="link" href={ideasUrl} target="_blank" rel="noopener">no app do Claude ↗</a>
 	<button class="link" onclick={() => copyText(ideasPrompt, 'pedido copiado: cole no Claude')}>copiar pedido</button>
 </div>
 

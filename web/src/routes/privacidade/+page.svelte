@@ -26,7 +26,7 @@
 	<p>Só para fazer o trabalho contratado e falar com você sobre ele. Não há anúncios nem rastreamento nestas páginas, e os seus dados não são vendidos.</p>
 
 	<h2 class="title-lg">Uso de inteligência artificial</h2>
-	<p>Usamos o Claude, um assistente da empresa Anthropic, para organizar o trabalho. Ele pode ler os e-mails que você nos manda, as respostas dos formulários e as informações do projeto, da agenda e dos pagamentos, para resumir e sugerir tarefas, conteúdos e respostas. Uma resposta sugerida por ele só é enviada depois que uma pessoa confere. O CPF ou CNPJ e o endereço do seu cadastro não são passados a ele. Na nossa conta, o uso das conversas para treinar modelos fica desligado.</p>
+	<p>Usamos o Claude, um assistente da empresa Anthropic, para organizar o trabalho. Ele pode ler os e-mails que você nos manda, as respostas dos formulários e as informações do projeto, da agenda e dos pagamentos, as métricas das suas redes e o manual da sua marca, para resumir e sugerir tarefas, conteúdos e respostas. Uma resposta sugerida por ele só é enviada depois que uma pessoa confere. O CPF ou CNPJ e o endereço do seu cadastro não são passados a ele. Na nossa conta, o uso das conversas para treinar modelos fica desligado.</p>
 	<p>Não envie dados nem imagens de pacientes por e-mail ou formulário.</p>
 
 	<h2 class="title-lg">Onde ficam</h2>

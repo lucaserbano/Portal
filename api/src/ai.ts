@@ -14,7 +14,7 @@ const MAX_STEPS = 8; // respostas seguidas sem o dono escrever nada
 const MAX_IN = 100_000; // tokens de histórico (estimados)
 const MAX_TEXT = 20_000;
 const MAX_RESULT = 60_000; // caracteres de uma leitura
-const BUSY_S = 300;
+const BUSY_S = 45; // renovada enquanto o Claude responde; se o pedido morrer, a conversa se solta sozinha
 const STUCK_S = 60;
 
 const SYSTEM = `Você é o Claude dentro do πύλη, o portal de trabalho de um profissional de social media, produção audiovisual e aulas. Você conversa num painel estreito ao lado da tela aberta.
@@ -308,9 +308,11 @@ ai.post('/ai/chats/:id/step', async (c) => {
 
   return stream(c, async (send) => {
     let end: Row;
+    const hold = setInterval(() => void env.DB.prepare('UPDATE ai_chats SET busy_until = ? WHERE id = ?').bind(now() + BUSY_S, id).run().catch(() => {}), 15_000);
     try {
       end = await step(env, c.executionCtx as ExecutionContext, l, send);
     } finally {
+      clearInterval(hold);
       await unlock(env, id).catch(() => {});
     }
     if (end.t !== 'fim') return end;

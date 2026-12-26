@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api.ts';
+	import { claude } from '#lib/claude.svelte.ts';
 	import { autosize } from '#lib/autosize.ts';
 	import { hscroll, keepInView } from '#lib/hscroll.ts';
 	import ApprovalsTab from '#lib/components/ApprovalsTab.svelte';
@@ -47,7 +48,13 @@
 			error = (e as Error).message;
 		}
 	}
-	load();
+	// recarrega quando uma proposta do Claude é confirmada
+	$effect(() => {
+		claude.changed;
+		load();
+	});
+	const NAMES: Partial<Record<Tab, string>> = { visao: 'visão geral', calendario: 'agenda e métricas', aprovacoes: 'aprovações', formularios: 'formulários', contrato: 'contrato e financeiro', central: 'central do cliente' };
+	$effect(() => (client && !openScript ? claude.show({ cliente: { id: cid, nome: client.name, aba: NAMES[tab] ?? tab } }) : undefined));
 	api<{ templates: Tpl[] }>('/script-templates').then((d) => (templates = d.templates));
 
 	function say(m: string) {

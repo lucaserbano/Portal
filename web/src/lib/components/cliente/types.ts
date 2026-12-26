@@ -2,7 +2,7 @@
 import type { ClientProfile } from '#lib/components/ScriptPanel.svelte';
 
 export type BrandKey = 'brand_text' | 'brand_bg' | 'brand_section' | 'brand_question' | 'brand_accent';
-export type Client = ClientProfile & { id: string; notes: string; brand_logo: string | null; fee_cents: number | null; due_day: number | null } & Record<BrandKey, string | null>;
+export type Client = ClientProfile & { id: string; notes: string; brand_logo: string | null; manual_key: string | null; manual_name: string | null; manual_pages: number | null; manual_url: string | null; manual_summary: string; fee_cents: number | null; due_day: number | null } & Record<BrandKey, string | null>;
 export type Theme = {
 	id: string;
 	title: string;

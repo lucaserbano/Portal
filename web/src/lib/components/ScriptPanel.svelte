@@ -64,6 +64,8 @@
 	import { api } from '#lib/api.ts';
 	import { fmtLong } from '#lib/model.ts';
 	import Destination from './Destination.svelte';
+	import { claude } from '#lib/claude.svelte.ts';
+	import CfmCheck from './CfmCheck.svelte';
 
 	let {
 		id,
@@ -75,6 +77,7 @@
 
 	type Script = {
 		id: string;
+		client_id: string;
 		title: string;
 		format: string;
 		status: string;
@@ -141,6 +144,8 @@
 		d.setHours(12, 0, 0, 0);
 		return toLocal(d.getTime() / 1000);
 	};
+	let timer: ReturnType<typeof setTimeout>;
+	let capTimer: ReturnType<typeof setTimeout>;
 	let images = $state<Img[]>([]);
 	let uploading = $state(0);
 	let editorRef = $state<any>(null);
@@ -155,14 +160,21 @@
 	let saved = $state('');
 	import('./Editor.svelte').then((m) => (Editor = m.default));
 
+	let ver = $state(0); // sobe a cada carga: o editor só lê o texto ao nascer
+	let cfm = $state<CfmCheck>();
 	$effect(() => {
+		claude.changed;
+		clearTimeout(timer);
+		clearTimeout(capTimer);
 		Promise.all([api<{ script: Script; images: Img[]; events: { kind: string; start: number }[] }>(`/scripts/${id}`), api<{ people: { id: string; name: string }[] }>('/people')]).then(([a, b]) => {
 			s = a.script;
 			images = a.images;
 			events = Object.fromEntries((a.events ?? []).map((e) => [e.kind, e.start]));
 			people = b.people;
+			ver++;
 		});
 	});
+	$effect(() => (s ? claude.show({ cliente: { id: s.client_id, nome: client.name }, roteiro: { id, nome: s.title } }) : undefined));
 
 	async function save(p: Partial<Script>) {
 		if (!s) return;
@@ -173,9 +185,7 @@
 		setTimeout(() => saved === 'salvo' && (saved = ''), 1500);
 		onchange();
 	}
-	let timer: ReturnType<typeof setTimeout>;
 	// ---------- Legenda + hashtags (limites do Instagram: 2.200 caracteres e 30 hashtags) ----------
-	let capTimer: ReturnType<typeof setTimeout>;
 	function onCaption(k: 'caption' | 'hashtags', v: string) {
 		if (!s) return;
 		s[k] = v;
@@ -410,7 +420,9 @@
 		<nav class="actions">
 			<button onclick={copy}>{copied ? 'copiado ✓' : 'copiar texto'}</button>
 			<button onclick={pdf} disabled={pdfBusy}>{pdfBusy ? 'gerando…' : 'PDF p/ designer'}</button>
-			<a href={claudeUrl} target="_blank" rel="noopener">escrever com o Claude ↗</a>
+			<button onclick={() => claude.ask()}>escrever com o claude</button>
+			<button onclick={() => cfm?.check()}>conferir com o CFM</button>
+			<a href={claudeUrl} target="_blank" rel="noopener">abrir no app do Claude ↗</a>
 			<button onclick={copyPrompt}>copiar pedido p/ Claude</button>
 			{#if s.task_id}
 				<button onclick={() => onopentask(s!.task_id!)}>ver lembrete</button>
@@ -418,6 +430,8 @@
 				<button onclick={() => (sending = !sending)} class:on={sending}>criar lembrete</button>
 			{/if}
 		</nav>
+
+		<CfmCheck bind:this={cfm} {id} />
 
 		{#if pendingPdf}
 			<div class="box dest">
@@ -436,7 +450,7 @@
 		{/if}
 
 		{#if Editor}
-			<Editor bind:this={editorRef} value={s.body_md} {people} onchange={onBody} onpeople={(p: { id: string; name: string }) => (people = [...people, p])} onopentask={onopentask} />
+			{#key ver}<Editor bind:this={editorRef} value={s.body_md} {people} onchange={onBody} onpeople={(p: { id: string; name: string }) => (people = [...people, p])} onopentask={onopentask} />{/key}
 		{:else}
 			<p class="meta">carregando editor…</p>
 		{/if}
@@ -496,16 +510,16 @@
 <style>
 	.scrim {
 		position: fixed;
-		inset: 0;
+		inset: 0 var(--dock) 0 0;
 		background: var(--scrim);
 		z-index: 10;
 	}
 	.panel {
 		position: fixed;
 		top: 0;
-		right: 0;
+		right: var(--dock);
 		bottom: 0;
-		width: min(720px, 100vw);
+		width: min(720px, calc(100vw - var(--dock)));
 		background: var(--white);
 		border-left: var(--rule);
 		z-index: 11;
