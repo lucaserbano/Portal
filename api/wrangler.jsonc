@@ -53,5 +53,5 @@
   // agentes (src/agents.ts). 10 minutos antes de cada rodada do carteiro (7h, 12h, 15h e 19h), pede a leitura da caixa da Ars.
   // Um gatilho por função: o plano grátis tem limite de gatilhos por conta.
   "triggers": { "crons": ["0 6 * * *", "50 9,14,17,21 * * *", "0 10,15,16,18,22 * * *"] }
-  // Segredos (wrangler secret put): PASSWORD_HASH, GITHUB_TOKEN, FILE_KEY, ICLOUD_EMAIL, ICLOUD_APP_PASSWORD, RESEND_API_KEY, NOTIFY_EMAIL, META_TOKEN, TURNSTILE_SECRET, FIRE_CARTEIRO, FIRE_SECRETARIO, FIRE_ARQUIVISTA, FIRE_FINANCEIRO, FIRE_CONTEUDISTA
+  // Segredos (wrangler secret put): PASSWORD_HASH, GITHUB_TOKEN, FILE_KEY, ICLOUD_EMAIL, ICLOUD_APP_PASSWORD, RESEND_API_KEY, NOTIFY_EMAIL, META_TOKEN, TURNSTILE_SECRET, FIRE_CARTEIRO, FIRE_SECRETARIO, FIRE_ARQUIVISTA, FIRE_FINANCEIRO, FIRE_CONTEUDISTA, ANTHROPIC_API_KEY
 }

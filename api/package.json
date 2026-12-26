@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@cloudflare/workers-oauth-provider": "^1.4.0",
     "hono": "^4.13.23"
   },

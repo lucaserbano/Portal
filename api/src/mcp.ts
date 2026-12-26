@@ -28,7 +28,7 @@ internal.route('/', share);
 internal.route('/', projects);
 internal.route('/', booking);
 
-async function call<T = any>(env: Env, ctx: ExecutionContext, method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T = any>(env: Env, ctx: ExecutionContext, method: string, path: string, body?: unknown): Promise<T> {
   const r = await internal.request(
     'https://interno' + path,
     { method, body: body === undefined ? undefined : JSON.stringify(body), headers: body === undefined ? {} : { 'Content-Type': 'application/json' } },
@@ -41,7 +41,7 @@ async function call<T = any>(env: Env, ctx: ExecutionContext, method: string, pa
 }
 
 // ---------- Datas (sem hora = meio-dia): "2026-12-03 18:00" (horário de Brasília) ⇄ segundos ----------
-function parseWhen(v: unknown): number | null {
+export function parseWhen(v: unknown): number | null {
   if (v == null || v === '') return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(String(v).trim());
   if (!m) throw new Error(`Data inválida: “${v}”. Use AAAA-MM-DD ou AAAA-MM-DD HH:MM.`);
@@ -63,7 +63,7 @@ export type Tool = {
 export const S = (props: Row, required: string[] = []) => ({ type: 'object', properties: props, required, additionalProperties: false });
 export const str = (description: string) => ({ type: 'string', description });
 
-const TOOLS: Tool[] = [
+export const TOOLS: Tool[] = [
   {
     name: 'listar_quadros',
     description: 'Lista os quadros (boards) do πύλη com as colunas (que o usuário chama de "cards") e seus ids. Use antes de criar ou mover tarefas.',
@@ -204,6 +204,8 @@ const TOOLS: Tool[] = [
     readOnly: true,
     run: async (a, env, ctx) => {
       const d = await call(env, ctx, 'GET', `/clients/${a.id}`);
+      // códigos dos links do cliente e endereços de arquivos não servem para escrever
+      for (const k of Object.keys(d.client)) if (/_token$|_key$|^brand_logo/.test(k)) delete d.client[k];
       return {
         perfil: d.client,
         temas: d.themes.map((t: Row) => ({ id: t.id, titulo: t.title, formato: t.format, pilar: t.pillar, status: t.status, ideia: t.notes })),

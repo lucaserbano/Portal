@@ -10,6 +10,7 @@ import { askReading, pruneMail } from './caixa';
 import { syncPosts, syncTasks } from './caldav';
 import { metaDaily } from './meta';
 import { pruneActivity } from './activity';
+import { pruneChats } from './ai-usage';
 import { clientMay, hostKind, secured } from './hosts';
 
 export interface Env {
@@ -55,6 +56,8 @@ export interface Env {
   ARS_IMAP_USER?: string;
   /** só para testes locais: outra base da Graph API */
   META_GRAPH?: string;
+  /** chave da API do Claude (paga por uso): só para a conversa dentro do site (ver ai.ts) */
+  ANTHROPIC_API_KEY?: string;
   /** só para testes locais: um Claude de mentira no lugar de api.anthropic.com */
   CLAUDE_BASE?: string;
 }
@@ -141,6 +144,7 @@ export default {
     ctx.waitUntil(syncPosts(env, env.SITE_URL).then((r) => console.log('posts', JSON.stringify(r))).catch((e) => console.log('posts', String(e))));
     ctx.waitUntil(pruneActivity(env));
     ctx.waitUntil(pruneMail(env));
+    ctx.waitUntil(pruneChats(env));
     ctx.waitUntil(metaDaily(env).then((r) => console.log('meta', JSON.stringify(r))).catch((e) => console.log('meta', String(e))));
   },
 } satisfies ExportedHandler<Env>;
