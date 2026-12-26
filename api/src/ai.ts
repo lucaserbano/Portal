@@ -3,7 +3,7 @@
 // roda com o toque do dono (POST /ai/calls/:id).
 // O histórico só cresce: mudar instruções, ferramentas ou mensagens antigas faz a API recusar a conversa.
 import Anthropic from '@anthropic-ai/sdk';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import type { Env } from './index';
 import { AI_TOOLS, invalid, preview } from './ai-tools';
 import { MAX_TOKENS, aiSettings, release, reserve, settle } from './ai-usage';
@@ -62,6 +62,36 @@ export function explain(e: unknown): string {
 export const logError = (onde: string, e: unknown) =>
   console.log(JSON.stringify({ onde, status: (e as any)?.status, erro: String((e as Error)?.message ?? e).replace(/sk-ant-[\w-]+/g, 'sk-ant-…').slice(0, 300) }));
 export const capMessage = async (env: Env) => `O gasto do mês chegaria ao teto de US$ ${(await aiSettings(env)).cap_usd}. O teto pode ser mudado em Ajustes.`;
+
+/** Resposta em linhas de JSON, a última com o resultado. O "pulso" evita que o Safari derrube uma espera longa. */
+export function stream(c: Context<{ Bindings: Env }>, work: (send: (o: unknown) => void) => Promise<Row>) {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const out = writable.getWriter();
+  const enc = new TextEncoder();
+  // aba fechada no meio: o que falta escrever se perde, mas o trabalho ainda é guardado
+  const send = (o: unknown) => void out.write(enc.encode(JSON.stringify(o) + '\n')).catch(() => {});
+  const beat = setInterval(() => send({ t: 'pulso' }), 15_000);
+  c.executionCtx.waitUntil(
+    (async () => {
+      const end = await work(send).catch((e): Row => {
+        logError('claude', e);
+        return { t: 'erro', v: explain(e) };
+      });
+      clearInterval(beat);
+      send(end);
+      await out.close().catch(() => {});
+    })(),
+  );
+  return new Response(readable, { headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' } });
+}
+
+/** O mesmo em todo pedido: raciocínio, esforço e um modelo substituto escolhido pela Anthropic se o principal recusar */
+export const BASE = {
+  max_tokens: MAX_TOKENS,
+  betas: ['server-side-fallback-2026-07-01'] as Anthropic.Beta.AnthropicBeta[],
+  fallbacks: 'default' as const,
+  thinking: { type: 'adaptive' as const },
+};
 
 // ---------- Estado de uma conversa ----------
 type Next = 'passo' | 'confirmar' | 'fim';
@@ -276,30 +306,18 @@ ai.post('/ai/chats/:id/step', async (c) => {
     return c.json({ error: stop }, 409);
   }
 
-  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-  const out = writable.getWriter();
-  const enc = new TextEncoder();
-  // aba fechada no meio: o que falta escrever se perde, mas a resposta ainda é guardada
-  const send = (o: unknown) => void out.write(enc.encode(JSON.stringify(o) + '\n')).catch(() => {});
-  const work = (async () => {
+  return stream(c, async (send) => {
     let end: Row;
     try {
       end = await step(env, c.executionCtx as ExecutionContext, l, send);
-    } catch (e) {
-      logError('claude', e);
-      end = { t: 'erro', v: explain(e) };
+    } finally {
+      await unlock(env, id).catch(() => {});
     }
-    await unlock(env, id).catch(() => {});
-    if (end.t === 'fim') {
-      const after = await load(env, id);
-      if (after) end = { ...end, chat: view(after), aviso: end.aviso ?? (after.limit ? `Parei depois de ${MAX_STEPS} passos seguidos. Escreva “continue” para seguir.` : undefined) };
-      else end = { t: 'erro', v: 'Esta conversa foi apagada.' };
-    }
-    send(end);
-    await out.close().catch(() => {});
-  })();
-  c.executionCtx.waitUntil(work);
-  return new Response(readable, { headers: { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' } });
+    if (end.t !== 'fim') return end;
+    const after = await load(env, id);
+    if (!after) return { t: 'erro', v: 'Esta conversa foi apagada.' };
+    return { ...end, chat: view(after), aviso: end.aviso ?? (after.limit ? `Parei depois de ${MAX_STEPS} passos seguidos. Escreva “continue” para seguir.` : undefined) };
+  });
 });
 
 async function step(env: Env, ctx: ExecutionContext, l: Loaded, send: (o: unknown) => void): Promise<Row> {
@@ -321,12 +339,9 @@ async function step(env: Env, ctx: ExecutionContext, l: Loaded, send: (o: unknow
 
   let msg: Anthropic.Beta.BetaMessage;
   try {
-    const stream = claude(env).beta.messages.stream({
+    const reply = claude(env).beta.messages.stream({
       model,
-      max_tokens: MAX_TOKENS,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      thinking: { type: 'adaptive' },
+      ...BASE,
       output_config: { effort: 'medium' },
       cache_control: { type: 'ephemeral' },
       system: SYSTEM,
@@ -339,7 +354,7 @@ async function step(env: Env, ctx: ExecutionContext, l: Loaded, send: (o: unknow
       if (buf) send({ t: 'texto', v: buf });
       buf = '';
     };
-    for await (const ev of stream) {
+    for await (const ev of reply) {
       if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') {
         buf += ev.delta.text;
         if (buf.length > 60) flush(); // menos pedaços = menos processamento
@@ -353,7 +368,7 @@ async function step(env: Env, ctx: ExecutionContext, l: Loaded, send: (o: unknow
       }
     }
     flush();
-    msg = await stream.finalMessage();
+    msg = await reply.finalMessage();
   } catch (e) {
     // recusado antes de começar: nada foi cobrado. Caiu no meio: a reserva do pior caso fica.
     if (e instanceof Anthropic.APIError && e.status) await release(env, bill);

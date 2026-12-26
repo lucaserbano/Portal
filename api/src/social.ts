@@ -81,6 +81,7 @@ social.get('/clients/:id', async (c) => {
   if (client) client.brand_logo = client.brand_logo_key ? await signedUrl(c.env, new URL(c.req.url).origin, client.brand_logo_key) : null;
   if (!client) return c.json({ error: 'Cliente não encontrado.' }, 404);
   // CPF, endereço e código não saem por aqui (o conector do Claude usa esta rota)
+  client.manual_url = client.manual_key ? await signedUrl(c.env, new URL(c.req.url).origin, client.manual_key) : null;
   for (const k of ['access_code_hash', 'legal_name', 'tax_id', 'address']) delete client[k];
   const [themes, scripts] = await Promise.all([
     c.env.DB.prepare('SELECT * FROM themes WHERE client_id = ? ORDER BY position DESC, created_at DESC').bind(id).all(),
@@ -105,6 +106,7 @@ social.patch('/clients/:id', async (c) => {
   if (b.name !== undefined && !String(b.name).trim()) delete b.name;
   await update(c.env, 'clients', c.req.param('id'), b, {
     ...Object.fromEntries(CLIENT_TEXT.map((k) => [k, text(k === 'name' ? 200 : 5000)])),
+    manual_summary: text(8000),
     ...Object.fromEntries(BRAND_COLORS.map((k) => [k, hex])),
     // financeiro: valor mensal em centavos e dia do vencimento (vazio = sem contrato)
     fee_cents: (v) => (v === null || v === '' || !(Number(v) > 0) ? null : Math.round(Number(v))),

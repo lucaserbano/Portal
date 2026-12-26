@@ -59,4 +59,5 @@ CREATE INDEX idx_ai_usage_month ON ai_usage(month);
 ALTER TABLE clients ADD COLUMN manual_key TEXT;
 ALTER TABLE clients ADD COLUMN manual_name TEXT;
 ALTER TABLE clients ADD COLUMN manual_size INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE clients ADD COLUMN manual_pages INTEGER;
 ALTER TABLE clients ADD COLUMN manual_summary TEXT NOT NULL DEFAULT '';

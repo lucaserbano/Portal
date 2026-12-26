@@ -205,7 +205,7 @@ export const TOOLS: Tool[] = [
     run: async (a, env, ctx) => {
       const d = await call(env, ctx, 'GET', `/clients/${a.id}`);
       // códigos dos links do cliente e endereços de arquivos não servem para escrever
-      for (const k of Object.keys(d.client)) if (/_token$|_key$|^brand_logo/.test(k)) delete d.client[k];
+      for (const k of Object.keys(d.client)) if (/_token$|_key$|_url$|_size$|^brand_logo/.test(k)) delete d.client[k];
       return {
         perfil: d.client,
         temas: d.themes.map((t: Row) => ({ id: t.id, titulo: t.title, formato: t.format, pilar: t.pillar, status: t.status, ideia: t.notes })),
