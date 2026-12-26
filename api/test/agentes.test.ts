@@ -36,7 +36,7 @@ const at = (iso: string) => {
   vi.setSystemTime(new Date(iso));
 };
 const clock = (h: number) => () => { const d = new Date(); d.setUTCHours(h, 0, 0, 0); return d; };
-const [at10, at16, at22] = [clock(10), clock(16), clock(22)];
+const [at10, at15, at16, at18, at22] = [clock(10), clock(15), clock(16), clock(18), clock(22)];
 const item = (id: string, x: Record<string, unknown> = {}) => {
   const r: Record<string, unknown> = { id, run_id: 'r', agent: 'secretario', day: today(), kind: 'acao', title: id, state: 'novo', created_at: now(), updated_at: now(), ...x };
   return env.DB.prepare(`INSERT INTO agent_items (${Object.keys(r).join(',')}) VALUES (${Object.keys(r).map(() => '?').join(',')})`).bind(...Object.values(r)).run();
@@ -104,6 +104,40 @@ describe('disparo', () => {
     expect((await runs()).at(-1)).toMatchObject({ agent: 'secretario', slot: 'tarde' });
     at('2026-12-21T22:00:30Z');
     await tick(env, at22());
+    expect(await env.DB.prepare('SELECT ended_at FROM workdays').first('ended_at')).toBeTruthy();
+  });
+
+  it('o carteiro roda às 7h, 12h, 15h e 19h, uma vez em cada, e o dia fecha depois da última', async () => {
+    for (const [iso, tk] of [['10', at10], ['15', at15], ['18', at18], ['22', at22]] as const) {
+      at(`2026-12-22T${iso}:00:30Z`);
+      await tick(env, tk());
+      await tick(env, tk()); // o mesmo horário entregue duas vezes não roda em dobro
+    }
+    expect((await runs()).filter((r) => r.agent === 'carteiro').map((r) => r.slot)).toEqual(['manha', 'correio-12', 'correio-15', 'correio-19']);
+    expect(sent.filter((s) => !s.url.includes('trig_carteiro'))).toHaveLength(3);
+    expect(await env.DB.prepare('SELECT ended_at FROM workdays').first('ended_at')).toBeTruthy();
+  });
+
+  it('dia finalizado antes das 19h, ou fim de semana aberto pelo botão: o carteiro não volta e o dia fecha', async () => {
+    at('2026-12-22T10:00:30Z');
+    await tick(env, at10());
+    await closeDay(env);
+    for (const tk of [at15, at18, at22]) await tick(env, tk());
+    expect(sent).toHaveLength(4);
+    at('2026-12-26T12:00:30Z'); // sábado
+    await openDay(env, 'botao');
+    for (const tk of [at15, at18, at22]) await tick(env, tk());
+    expect(sent).toHaveLength(4);
+    expect(await env.DB.prepare("SELECT ended_at FROM workdays WHERE day = '2026-12-26'").first('ended_at')).toBeTruthy();
+  });
+
+  it('pausado às 19h: o carteiro não roda, mas o dia fecha', async () => {
+    at('2026-12-22T22:00:30Z');
+    h = await session();
+    await openDay(env, 'botao');
+    await call('/agents/settings', { method: 'PUT', headers: h, body: JSON.stringify({ paused: true }) });
+    await tick(env, at22());
+    expect(sent).toHaveLength(0);
     expect(await env.DB.prepare('SELECT ended_at FROM workdays').first('ended_at')).toBeTruthy();
   });
 

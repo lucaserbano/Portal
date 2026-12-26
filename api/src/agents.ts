@@ -79,10 +79,16 @@ export async function fireAgents(env: Env, slot: string, ids: readonly AgentId[]
 /** Quem roda de manhã: às segundas entra o conteudista */
 const morning = (): AgentId[] => (new Date(`${today()}T12:00:00Z`).getUTCDay() === 1 ? [...DAILY, 'conteudista'] : DAILY);
 
-/** Horários do dia. O cron é um só (10h, 16h e 22h UTC = 7h, 13h e 19h em Brasília); os dias da semana são decididos aqui. */
+/** O carteiro volta ao longo do dia (hora UTC → turno); às 7h ele roda com os outros */
+const MAIL: Record<number, string> = { 15: 'correio-12', 18: 'correio-15', 22: 'correio-19' };
+
+/** Horários do dia. O cron é um só (em UTC: 10h, 15h, 16h, 18h e 22h = 7h, 12h, 13h, 15h e 19h em Brasília); os dias da semana são decididos aqui. */
 export async function tick(env: Env, when: Date) {
   const hour = when.getUTCHours();
-  if (hour === 22) return closeDay(env);
+  await turn(env, when, hour);
+  if (hour === 22) await closeDay(env);
+}
+async function turn(env: Env, when: Date, hour: number) {
   const weekend = [0, 6].includes(when.getUTCDay()); // nestes horários o dia é o mesmo em UTC e em Brasília
   if (weekend || (await paused(env))) return;
   if (hour === 10) await openDay(env, 'horario');
@@ -90,6 +96,7 @@ export async function tick(env: Env, when: Date) {
   if (!(await isOpen(env))) return;
   if (hour === 10) await fireAgents(env, 'manha', morning(), 'horario');
   if (hour === 16) await fireAgents(env, 'tarde', ['secretario'], 'horario');
+  if (MAIL[hour]) await fireAgents(env, MAIL[hour], ['carteiro'], 'horario');
 }
 
 const view = (r: Row) => {

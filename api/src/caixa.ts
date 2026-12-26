@@ -1,6 +1,7 @@
 // Caixa de e-mail da Ars. O Worker não consegue abri-la: a Cloudflare proíbe conexões para a própria rede, onde fica o
 // servidor da Hostinger. Quem lê é uma rotina do GitHub Actions no repositório de dados (.github/workflows/caixa.yml),
-// de hora em hora e sem marcar nada como lido, e entrega aqui. O texto fica só até o carteiro terminar.
+// sem marcar nada como lido, e entrega aqui. O portal pede a leitura 10 minutos antes de cada rodada do carteiro: o
+// horário do próprio GitHub atrasa horas ou nem roda. O texto fica só até o carteiro terminar.
 import { Hono } from 'hono';
 import type { Env } from './index';
 import { type Row, line, now } from './lib/base';
@@ -13,6 +14,25 @@ const MAX_BODY = 1_000_000;
 const STALE_S = 3 * 3600;
 const KEY = 'caixa_ars';
 const ISSUER = 'https://token.actions.githubusercontent.com';
+
+// ---------- Pedir a leitura ----------
+/** Usa a chave do backup, que já pode gravar no repositório de dados. Se falhar, o carteiro avisa que a última leitura é antiga. */
+export async function askReading(env: Env) {
+  if (!env.GITHUB_TOKEN) return false;
+  let why: unknown = 'rede';
+  try {
+    const r = await fetch(`https://api.github.com/repos/${env.BACKUP_REPO}/dispatches`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'pyle-caixa', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event_type: 'ler-caixa' }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (r.ok) return true;
+    why = r.status;
+  } catch {}
+  console.log(JSON.stringify({ onde: 'pedir leitura da caixa', erro: why }));
+  return false;
+}
 
 // ---------- Quem entrega ----------
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));

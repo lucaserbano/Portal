@@ -148,7 +148,15 @@ As partes acima combinam o seguinte:
 
 9.1. As partes mantêm em sigilo as informações reservadas que receberem uma da outra.
 
-9.2. Os dados pessoais serão usados só para executar este contrato, conforme a Lei nº 13.709/2018 (LGPD). O CONTRATANTE não deve enviar dados de pacientes ao CONTRATADO.
+9.2. Os dados pessoais serão usados só para executar este contrato, conforme a Lei nº 13.709/2018 (LGPD). O CONTRATANTE não deve enviar dados ou imagens de pacientes ao CONTRATADO, inclusive por e-mail e formulários.
+
+9.3. Para prestar os serviços, o CONTRATADO usa empresas de tecnologia que tratam dados em seu nome: Cloudflare (portal e banco de dados), GitHub (cópia de segurança em repositório privado e leitura automática da caixa de e-mail), Hostinger, Google e Resend (e-mail), Apple e Google (agenda e reuniões) e Anthropic (assistente de inteligência artificial Claude).
+
+9.4. O assistente de inteligência artificial pode ler os e-mails trocados com o CONTRATADO, as respostas a formulários e as informações do projeto, da agenda e dos pagamentos, para resumir, organizar e sugerir tarefas, conteúdos e respostas. As respostas sugeridas por ele só são enviadas depois de conferidas pelo CONTRATADO. O CPF ou CNPJ e o endereço do cadastro do CONTRATANTE não são fornecidos ao assistente.
+
+9.5. Essas empresas podem tratar os dados fora do Brasil, inclusive nos Estados Unidos, observadas as regras da LGPD para transferência internacional. O CONTRATADO informará o CONTRATANTE se passar a usar outra empresa para tratar os seus dados.
+
+9.6. O CONTRATANTE pode pedir para ver, corrigir ou apagar os seus dados pelo e-mail contato@arsbranding.com.br. O CONTRATADO pode manter o que a lei exigir.
 
 # 10. Rescisão
 

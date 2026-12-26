@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pruneMail, readMailbox } from '../src/caixa';
+import { askReading, pruneMail, readMailbox } from '../src/caixa';
+import worker from '../src/index';
 import { call, now, seedClient, session } from './helpers';
 
 const e = env as any;
@@ -175,6 +176,52 @@ describe('avisos sobre a leitura', () => {
     expect(await on()).toBe(true);
     await send({ erro: 'senha' });
     expect(await on()).toBe(false);
+  });
+});
+
+describe('pedido de leitura ao GitHub', () => {
+  let asked: { url: string; init: RequestInit }[];
+  let answer: () => Response | Promise<Response>;
+  beforeEach(() => {
+    asked = [];
+    answer = () => new Response(null, { status: 204 });
+    e.GITHUB_TOKEN = 'ghp_SEGREDO';
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      asked.push({ url: String(url), init });
+      return answer();
+    });
+  });
+  afterEach(() => {
+    delete e.GITHUB_TOKEN;
+  });
+
+  it('chama só a rotina da caixa, com a chave do backup', async () => {
+    expect(await askReading(env)).toBe(true);
+    expect(asked).toHaveLength(1);
+    expect(asked[0].url).toBe('https://api.github.com/repos/teste/teste/dispatches');
+    expect(asked[0].init.method).toBe('POST');
+    expect(new Headers(asked[0].init.headers).get('Authorization')).toBe('Bearer ghp_SEGREDO');
+    expect(JSON.parse(String(asked[0].init.body))).toEqual({ event_type: 'ler-caixa' });
+  });
+
+  it('GitHub fora do ar, recusa ou chave ausente: não derruba nada nem mostra a chave', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    answer = () => Response.json({ message: 'ghp_SEGREDO' }, { status: 403 });
+    expect(await askReading(env)).toBe(false);
+    answer = () => Promise.reject(new Error('rede'));
+    expect(await askReading(env)).toBe(false);
+    delete e.GITHUB_TOKEN;
+    expect(await askReading(env)).toBe(false);
+    expect(asked).toHaveLength(2);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('SEGREDO');
+    log.mockRestore();
+  });
+
+  it('o gatilho dos 10 minutos antes só pede a leitura', async () => {
+    const waits: Promise<unknown>[] = [];
+    await worker.scheduled({ cron: '50 9,14,17,21 * * *', scheduledTime: Date.now() } as any, env as any, { waitUntil: (p: Promise<unknown>) => waits.push(p) } as any);
+    await Promise.all(waits);
+    expect(asked.map((a) => a.url)).toEqual(['https://api.github.com/repos/teste/teste/dispatches']);
   });
 });
 

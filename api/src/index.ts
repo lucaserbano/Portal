@@ -6,7 +6,7 @@ import { mcpHandler } from './mcp';
 import { agentHandler } from './agent-tools';
 import { runBackup } from './backup';
 import { tick } from './agents';
-import { pruneMail } from './caixa';
+import { askReading, pruneMail } from './caixa';
 import { syncPosts, syncTasks } from './caldav';
 import { metaDaily } from './meta';
 import { pruneActivity } from './activity';
@@ -133,7 +133,8 @@ async function page(request: Request, env: Env, url: URL) {
 export default {
   fetch: async (request: Request, env: Env, ctx: ExecutionContext) => secured(await route(request, env, ctx)),
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    // 7h, 13h e 19h são dos agentes; o resto é da madrugada
+    // 10 minutos antes de cada rodada do carteiro, a caixa da Ars é lida; depois vêm os horários dos agentes; o resto é da madrugada
+    if (event.cron === '50 9,14,17,21 * * *') return void ctx.waitUntil(askReading(env));
     if (event.cron !== '0 6 * * *') return void ctx.waitUntil(tick(env, new Date(event.scheduledTime)));
     ctx.waitUntil(runBackup(env).then((r) => console.log('backup', JSON.stringify(r))));
     ctx.waitUntil(syncTasks(env, env.SITE_URL).then((r) => console.log('sync', JSON.stringify(r))).catch((e) => console.log('sync', String(e))));

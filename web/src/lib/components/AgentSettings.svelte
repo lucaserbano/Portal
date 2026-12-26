@@ -31,7 +31,7 @@
 		{/each}
 		<li><b>Caixa da Ars</b><span>lida pelo Carteiro</span><span class:off={!s.mailbox}>{s.mailbox ? 'ligada' : 'não ligada'}</span></li>
 	</ul>
-	<p class="label">{s.paused ? 'Horários pausados. Os agentes só rodam quando você toca em “iniciar o dia”.' : 'Rodam sozinhos de segunda a sexta: todos às 7h, o Secretário de novo às 13h, o Conteudista só às segundas. O dia fecha às 19h.'}</p>
+	<p class="label">{s.paused ? 'Horários pausados. Os agentes só rodam quando você toca em “iniciar o dia”.' : 'Rodam sozinhos de segunda a sexta: todos às 7h, o Carteiro de novo às 12h, 15h e 19h, o Secretário às 13h, o Conteudista só às segundas. O dia fecha às 19h.'}</p>
 	<button class="btn" onclick={toggle}>{s.paused ? 'voltar aos horários' : 'pausar os horários (férias, feriado)'}</button>
 	<details>
 		<summary>como ligar um agente</summary>
