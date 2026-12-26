@@ -9,6 +9,7 @@ import { logActivity } from './activity';
 import { runBackup } from './backup';
 import { agenda } from './agenda';
 import { agents } from './agents';
+import { ai } from './ai';
 import { aiUsage } from './ai-usage';
 import { items } from './items';
 import { boards } from './boards';
@@ -119,7 +120,7 @@ export const api = new Hono<{ Bindings: Env }>();
 api.use('*', sameOrigin, requireSession, logActivity('dono'), async (c, next) => {
   await next();
   // Depois de qualquer alteração, manda ao iCloud as tarefas com data que mudaram (em segundo plano)
-  if (c.req.method !== 'GET' && c.res.ok && !/^\/(events|agenda|auth|sessions|backup|mail|day|agents)/.test(c.req.path)) {
+  if (c.req.method !== 'GET' && c.res.ok && !/^\/(events|agenda|auth|sessions|backup|mail|day|agents|ai)\b/.test(c.req.path)) {
     c.executionCtx.waitUntil(syncTasks(c.env, c.env.SITE_URL).catch((e) => console.log('sync', String(e))));
   }
 });
@@ -155,6 +156,7 @@ api.route('/', details);
 api.route('/', agenda);
 api.route('/', agents);
 api.route('/', items);
+api.route('/', ai);
 api.route('/', aiUsage);
 api.route('/', forms);
 api.route('/', social);

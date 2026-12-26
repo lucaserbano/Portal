@@ -34,6 +34,7 @@ CREATE TABLE ai_calls (
   preview_json TEXT,
   state TEXT NOT NULL,               -- novo | fazendo | feito | recusado | erro
   result_json TEXT,
+  started_at INTEGER,
   created_at INTEGER NOT NULL
 );
 CREATE INDEX idx_ai_calls_chat ON ai_calls(chat_id, message_id);

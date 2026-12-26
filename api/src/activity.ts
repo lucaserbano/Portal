@@ -6,7 +6,7 @@ import type { Env } from './index';
 export type Actor = 'dono' | 'claude' | 'cliente';
 const KEEP_DAYS = 365;
 const now = () => Math.floor(Date.now() / 1000);
-const IGNORE = /^\/(auth|sessions|widget|backup|agenda|mail|day|agents|agent-items)\b/;
+const IGNORE = /^\/(auth|sessions|widget|backup|agenda|mail|day|agents|agent-items|ai)\b/;
 
 const PUBLIC_ENTITY: Record<string, string> = { a: 'approvals', aprovar: 'approvals', formularios: 'forms', reuniao: 'bookings', agendar: 'bookings', reserva: 'bookings', desbloquear: 'contracts', p: 'proposals' };
 

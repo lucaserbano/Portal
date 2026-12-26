@@ -13,9 +13,11 @@ const KEY = 'claude';
 const DAYS = 30;
 
 export type Usage = { input_tokens: number; output_tokens: number; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null };
-/** Milionésimos de dólar. Modelo fora da lista (substituto numa recusa) conta pelo mais caro. */
+/** Quando a Anthropic troca de modelo no meio (recusa), cada tentativa vem separada em `iterations`, e é isso que ela cobra */
+export type Billed = Usage & { iterations?: (Usage & { model?: string })[] | null };
+/** Milionésimos de dólar. Outro Sonnet (substituto numa recusa) custa o mesmo; modelo desconhecido conta pelo mais caro. */
 export function cost(model: string, u: Usage) {
-  const p = MODELS.find((m) => m.id === model) ?? MODELS[1];
+  const p = MODELS.find((m) => m.id === model) ?? MODELS[/^claude-sonnet-5/.test(model) ? 0 : 1];
   return Math.ceil(u.input_tokens * p.input + (u.cache_creation_input_tokens ?? 0) * p.write + (u.cache_read_input_tokens ?? 0) * p.read + u.output_tokens * p.output);
 }
 
@@ -39,9 +41,9 @@ export async function reserve(env: Env, model: string, kind: 'conversa' | 'manua
     .first<{ id: number }>();
   return r?.id ?? null;
 }
-export const settle = (env: Env, id: number, model: string, u: Usage) =>
+export const settle = (env: Env, id: number, model: string, u: Billed) =>
   env.DB.prepare('UPDATE ai_usage SET model = ?, input = ?, cache_write = ?, cache_read = ?, output = ?, cost = ?, settled = 1 WHERE id = ?')
-    .bind(model, u.input_tokens, u.cache_creation_input_tokens ?? 0, u.cache_read_input_tokens ?? 0, u.output_tokens, cost(model, u), id)
+    .bind(model, u.input_tokens, u.cache_creation_input_tokens ?? 0, u.cache_read_input_tokens ?? 0, u.output_tokens, u.iterations?.length ? u.iterations.reduce((n, i) => n + cost(i.model ?? model, i), 0) : cost(model, u), id)
     .run();
 /** O Claude recusou o pedido antes de começar: nada foi cobrado */
 export const release = (env: Env, id: number) => env.DB.prepare('DELETE FROM ai_usage WHERE id = ? AND settled = 0').bind(id).run();
