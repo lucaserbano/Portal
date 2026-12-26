@@ -91,7 +91,7 @@ widgetPublic.get('/widget', async (c) => {
         if (n) return { kind: 'step', step: n[3], title: n[2], at: e.start, all_day: e.all_day, late: false, where: n[1] };
         const o = own ? STEP_OLD.exec(e.title) : null;
         if (o) return { kind: 'step', step: o[1].toLowerCase(), title: o[2], at: e.start, all_day: e.all_day, late: false, where: o[3] ?? '' };
-        return { kind: 'event', title: e.title, at: e.start, all_day: e.all_day, late: false, where: '' };
+        return { kind: 'event', title: e.title, at: e.start, end: e.end, all_day: e.all_day, late: false, where: '' };
       }),
   ].sort((a, b) => Number(b.late) - Number(a.late) || a.at - b.at || Number(b.all_day) - Number(a.all_day));
   c.header('Cache-Control', 'no-store');
